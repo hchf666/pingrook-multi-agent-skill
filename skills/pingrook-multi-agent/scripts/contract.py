@@ -1,0 +1,157 @@
+"""Small, strict project format. Config data never names executable files."""
+
+import json
+import re
+from pathlib import Path
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def _unique(pairs):
+    data = {}
+    for k, v in pairs:
+        require(k not in data, f"duplicate key {k!r}")
+        data[k] = v
+    return data
+
+
+def read(path):
+    return json.loads(Path(path).read_text(encoding="utf-8-sig"), object_pairs_hook=_unique)
+
+
+def fields(data, required, optional=()):
+    require(type(data) is dict, "expected object")
+    keys = set(data)
+    require(not set(required) - keys, f"missing {set(required) - keys}")
+    require(
+        not keys.difference(required, optional),
+        f"unknown keys {keys.difference(required, optional)}",
+    )
+
+
+def string(s, size=4000):
+    require(
+        isinstance(s, str) and s.strip() and len(s) <= size,
+        f"expected non-empty text up to {size} characters",
+    )
+    return s
+
+
+def strings(items):
+    require(type(items) is list, "expected a list")
+    for item in items:
+        string(item)
+    require(len(set(items)) == len(items), "duplicate list item")
+    return items
+
+
+def names(items, maximum):
+    require(type(items) is dict and 1 <= len(items) <= maximum, f"expected 1..{maximum} entries")
+    for name in items:
+        require(re.fullmatch("[a-z][a-z0-9_-]{0,31}", name), f"bad identifier {name!r}")
+
+
+def root(config):
+    return next(k for k, v in config["team"].items() if v["lead"] is None)
+
+
+def chain(config, member):
+    while member is not None:
+        yield member
+        member = config["team"][member]["lead"]
+
+
+def check_notes(notes, team, owner):
+    require(type(notes) is list and len(notes) <= 8, "up to eight contacts per plan")
+    for note in notes:
+        fields(note, ["to", "kind", "text"], ["topic"])
+        require(note["to"] in team and note["to"] != owner, "invalid peer")
+        require(note["kind"] in ("ask", "challenge", "propose", "fyi"), "unknown contact type")
+        string(note["text"])
+        if "topic" in note:
+            string(note["topic"])
+    require(not notes or "contact" in team[owner]["allow"], f"{owner} lacks contact permission")
+    for note in notes:
+        if note["kind"] != "fyi":
+            require("contact" in team[note["to"]]["allow"], f"{note['to']} cannot answer")
+    return notes
+
+
+def validate(c):
+    fields(c, ["goal", "intent", "bounds", "team", "gateways", "tasks", "limits"], ["locale"])
+    require(c.get("locale", "en") in ("zh", "en"), "unsupported locale")
+    string(c["goal"])
+    string(c["intent"])
+    require(strings(c["bounds"]), "record at least one boundary")
+    lim = c["limits"]
+    fields(lim, ["budget", "revisions", "timeout", "width"])
+    for k, low, high in [
+        ("budget", 1, 1000000),
+        ("revisions", 0, 20),
+        ("timeout", 1, 600),
+        ("width", 1, 16),
+    ]:
+        require(type(lim[k]) is int and low <= lim[k] <= high, f"invalid limit {k}")
+    team = c["team"]
+    names(team, 32)
+    for i, m in team.items():
+        fields(m, ["role", "lead", "skills", "allow"], ["facts"])
+        string(m["role"])
+        require(m["lead"] is None or m["lead"] in team, f"unknown lead for {i}")
+        require(
+            set(strings(m["allow"])) <= {"work", "review", "contact", "handoff"}, "bad permission"
+        )
+        strings(m["skills"])
+        require(type(m.get("facts", {})) is dict, "facts must be an object")
+        for k, v in m.get("facts", {}).items():
+            string(k)
+            string(v)
+    require(sum(m["lead"] is None for m in team.values()) == 1, "one root required")
+    top = root(c)
+    for i in team:
+        seen = set()
+        for p in chain(c, i):
+            require(p not in seen, "reporting cycle")
+            seen.add(p)
+    for i in strings(c["gateways"]):
+        require(i in team and team[i]["lead"] == top, "gateways must report to root")
+    tasks = c["tasks"]
+    names(tasks, 100)
+    for k, t in tasks.items():
+        fields(
+            t,
+            ["goal", "owner", "skill", "input"],
+            ["needs", "require", "consult", "hold", "accept_at"],
+        )
+        string(t["goal"])
+        string(t["skill"])
+        require(type(t.get("hold", False)) is bool, f"bad hold flag for {k}")
+        require(set(strings(t.get("needs", []))) <= tasks.keys(), f"unknown dependency of {k}")
+        strings(t.get("require", []))
+        i = t["owner"]
+        require(i in team and i != top, f"{k} needs a non-root owner and independent review")
+        require(
+            t["skill"] in team[i]["skills"] and "work" in team[i]["allow"],
+            f"{i} lacks skill or work permission for {k}",
+        )
+        path = list(chain(c, i))
+        final = t.get("accept_at", top)
+        require(final in path[1:], f"{k} needs an ancestor as final reviewer")
+        if final == top:
+            require(path[-2] in c["gateways"], f"{k} has no authorized gateway")
+        path = path[: path.index(final) + 1]
+        for reviewer in path[1:]:
+            require("review" in team[reviewer]["allow"], f"{reviewer} cannot review")
+        for sender in path[1:-1]:
+            require("handoff" in team[sender]["allow"], f"{sender} cannot hand off")
+        check_notes(t.get("consult", []), team, i)
+        require(len(json.dumps(t["input"], allow_nan=False)) < 250000, "input too large")
+    done = set()
+    while len(done) != len(tasks):
+        ready = {k for k, t in tasks.items() if set(t.get("needs", [])) <= done} - done
+        require(ready, "dependency cycle")
+        done.update(ready)
+    return c

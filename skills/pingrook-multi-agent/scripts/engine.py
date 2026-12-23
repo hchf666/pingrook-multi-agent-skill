@@ -1,0 +1,282 @@
+"""A checkpointed state machine. Transport packets originate inside worker processes."""
+
+import time
+from datetime import datetime, timezone
+
+from contract import chain, require, root
+
+
+def initial(config, plugin_digest):
+    jobs = {
+        k: {
+            "phase": "ready",
+            "attempt": 1,
+            "discussion": [],
+            "feedback": "",
+            "missing": [],
+            "brief": t["goal"],
+            "draft": "",
+            "history": [],
+        }
+        for k, t in config["tasks"].items()
+    }
+    return {
+        "format": 1,
+        "config": config,
+        "plugin": plugin_digest,
+        "status": "new",
+        "reason": "",
+        "session": 0,
+        "jobs": jobs,
+        "events": [],
+        "rounds": 0,
+        "budget": config["limits"]["budget"],
+        "spent": 0,
+        "cleared": [],
+    }
+
+
+def record(state, kind, **fields):
+    data = {
+        "seq": len(state["events"]) + 1,
+        "session": state["session"],
+        "at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+        "kind": kind,
+        **fields,
+    }
+    state["events"].append(data)
+    return data
+
+
+class Engine:
+    def __init__(self, state, pool, save):
+        self.s = state
+        self.pool = pool
+        self.save = save
+        self.c = state["config"]
+        self.team = self.c["team"]
+        self.tasks = self.c["tasks"]
+        self.jobs = state["jobs"]
+        self.top = root(self.c)
+        self.interrupted = False
+        self.receipts = {e["id"]: e for e in self.s["events"] if "id" in e}
+        self.directory = {
+            k: {
+                "role": m["role"],
+                "lead": m["lead"],
+                "allow": m["allow"],
+                "skills": m["skills"],
+                "topics": list(m.get("facts", {})),
+            }
+            for k, m in self.team.items()
+        }
+
+    def post(self, key, sender, target, kind, body, reply_to=None, tag=""):
+        attempt = self.jobs[key]["attempt"] if key else 0
+        mid = f"{key or '@' + str(self.s['session'])}/{attempt}/{kind}/{sender}/{target}/{tag}"
+        if mid in self.receipts:
+            old = self.receipts[mid]
+            require(old["body"] == body and old["reply_to"] == reply_to, "message id collision")
+            return old
+        envelope = dict(id=mid, task=key, attempt=attempt, kind=kind, body=body, reply_to=reply_to)
+        packet = self.pool.deliver(sender, target, envelope)
+        event = record(self.s, **packet)
+        self.receipts[mid] = event
+        return event
+
+    def pause(self, reason):
+        s = self.s
+        s.update(status="freezing", reason=reason)
+        record(s, "freeze", reason=reason)
+        self.save()
+        self.pool.batch({self.top: {"op": "freeze", "reason": reason}})
+        order = sorted(self.team, key=lambda k: len(list(chain(self.c, k))))
+        sent = {}
+        for child in order[1:]:
+            parent = self.team[child]["lead"]
+            sent[child] = self.post("", parent, child, "pause", reason)["id"]
+            self.save()
+        for child in reversed(order[1:]):
+            parent = self.team[child]["lead"]
+            self.post("", child, parent, "stopped", "quiescent", sent[child])
+            self.save()
+        pid = self.pool.batch({self.top: {"op": "stopped"}})[self.top]
+        record(s, "paused", actor=self.top, pid=pid, reason=reason)
+        s["status"] = "paused"
+        self.save()
+
+    def context(self, key):
+        task, j = self.tasks[key], self.jobs[key]
+        shared = {k: self.c[k] for k in ("intent", "bounds", "goal")}
+        shared["locale"] = self.c.get("locale", "en")
+        ctx = dict(project=shared, directory=self.directory, task_id=key, attempt=j["attempt"])
+        if j["phase"] == "answer":
+            ctx["incoming"] = j["pending"]["body"]
+            ctx["sender"] = j["pending"]["sender"]
+            return ctx
+        if j["phase"] == "review":
+            ctx["submitted_by"] = j["sender"]
+        ctx.update(
+            task=task,
+            brief=j["brief"],
+            feedback=j["feedback"],
+            missing=j["missing"],
+            draft=j["draft"],
+            discussion=j["discussion"],
+            history=j["history"],
+            dependencies={dep: self.jobs[dep]["draft"] for dep in task.get("needs", [])},
+        )
+        return ctx
+
+    def advance(self, key):
+        """One message transaction. The caller checkpoints the resulting receiver state."""
+        task, j = self.tasks[key], self.jobs[key]
+        owner = task["owner"]
+        phase = j["phase"]
+        if phase == "ready":
+            event = self.post(key, self.team[owner]["lead"], owner, "assign", j["brief"])
+            j.update(phase="plan", brief=event["body"], assignment=event["id"])
+        elif phase == "contact":
+            item = j["outbox"][0]
+            event = self.post(
+                key, owner, item["to"], item["kind"], item, tag=str(len(j["discussion"]))
+            )
+            j["outbox"].pop(0)
+            if item["kind"] == "fyi":
+                j["discussion"].append({"message": event["body"]})
+                j["phase"] = "contact" if j["outbox"] else "work"
+            else:
+                j.update(phase="answer", pending=event)
+        elif phase == "submit":
+            sender = j["sender"]
+            reviewer = self.team[sender]["lead"]
+            kind = "submit" if sender == owner else "handoff"
+            event = self.post(key, sender, reviewer, kind, j["draft"], j["reference"])
+            j.update(phase="review", reviewer=reviewer, draft=event["body"], reference=event["id"])
+            j["missing"] = [term for term in task.get("require", []) if term not in j["draft"]]
+        else:
+            raise RuntimeError(f"unexpected phase {phase}")
+
+    def complete(self, key, result):
+        task, j = self.tasks[key], self.jobs[key]
+        phase = j["phase"]
+        owner = task["owner"]
+        if phase == "plan":
+            j.update(outbox=result, phase="contact" if result else "work")
+        elif phase == "answer":
+            item = j["pending"]
+            event = self.post(
+                key,
+                item["target"],
+                owner,
+                "answer",
+                result,
+                item["id"],
+                tag=str(len(j["discussion"])),
+            )
+            j.pop("pending")
+            j["discussion"].append({"message": item["body"], "reply": event["body"]})
+            j["phase"] = "contact" if j["outbox"] else "work"
+        elif phase == "work":
+            j.update(draft=result, phase="submit", sender=owner, reference=j["assignment"])
+        elif phase == "review":
+            reviewer = j["reviewer"]
+            action = result["decision"]
+            target = j["sender"] if action == "accept" else owner
+            tag = str(len(j["history"])) if action == "hold" else ""
+            event = self.post(key, reviewer, target, action, result, j["reference"], tag)
+            verdict = event["body"]
+            j["history"].append(
+                {"attempt": j["attempt"], "reviewer": reviewer, "draft": j["draft"], **verdict}
+            )
+            if action == "accept":
+                if reviewer == task.get("accept_at", self.top):
+                    j["phase"] = "done"
+                else:
+                    j.update(phase="submit", sender=reviewer, reference=event["id"])
+            elif action == "hold":
+                j.update(phase="held", feedback=verdict["reason"])
+            elif j["attempt"] > self.c["limits"]["revisions"]:
+                j.update(phase="exhausted", feedback=verdict["reason"])
+            else:
+                j.update(
+                    phase="plan",
+                    attempt=j["attempt"] + 1,
+                    feedback=verdict["reason"],
+                    brief=verdict.get("change", j["brief"]),
+                    assignment=event["id"],
+                )
+        else:
+            raise RuntimeError("invalid computation")
+
+    def tick(self):
+        batch = {}
+        owners = {}
+        progressed = False
+        for key, j in self.jobs.items():
+            if self.interrupted:
+                return "operator pause"
+            t = self.tasks[key]
+            phase = j["phase"]
+            if phase == "done":
+                continue
+            if phase == "exhausted":
+                return f"revision cap at {key}"
+            if phase == "held" or (t.get("hold") and key not in self.s["cleared"]):
+                return f"approval needed for {key}"
+            if any(self.jobs[k]["phase"] != "done" for k in t.get("needs", [])):
+                continue
+            if phase in ("ready", "submit", "contact"):
+                self.advance(key)
+                progressed = True
+                self.save()
+                continue
+            if phase == "answer":
+                who = j["pending"]["target"]
+            elif phase == "review":
+                who = j["reviewer"]
+            else:
+                who = t["owner"]
+            if who in batch or len(batch) >= self.c["limits"]["width"]:
+                continue
+            if self.s["spent"] + len(batch) >= self.s["budget"]:
+                continue
+            batch[who] = {"op": phase, "context": self.context(key)}
+            owners[who] = key
+        if self.interrupted:
+            return "operator pause"
+        if batch:
+            # Reserve before executing. A crash can consume budget, never refund a call.
+            self.s["spent"] += len(batch)
+            record(
+                self.s, "batch", calls={who: [owners[who], cmd["op"]] for who, cmd in batch.items()}
+            )
+            self.save()
+            results = self.pool.batch(batch)
+            for who, value in results.items():
+                self.complete(owners[who], value)
+                self.save()
+            return None
+        if not progressed:
+            return "budget spent" if self.s["spent"] >= self.s["budget"] else "idle"
+        return None
+
+    def run(self, pause_after, pace):
+        s = self.s
+        count = 0
+        while True:
+            if self.interrupted or (pause_after is not None and count >= pause_after):
+                return self.pause("operator pause")
+            if all(j["phase"] == "done" for j in self.jobs.values()):
+                s.update(status="done", reason="")
+                record(s, "done")
+                self.save()
+                return
+            reason = self.tick()
+            s["rounds"] += 1
+            count += 1
+            self.save()
+            if reason:
+                return self.pause(reason)
+            if pace:
+                time.sleep(pace)

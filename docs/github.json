@@ -1,0 +1,9 @@
+{
+  "name": "pingrook-multi-agent-skill",
+  "description": "Multi-agent orchestration skill for AI agent teams. Start in chat, follow agent-to-agent messaging, review, handoffs, pause/resume and optional scheduled checks. Offline Python demo, no API key. 多智能体协作 Skill，支持 Codex 跨对话协作、多 Agent 团队管理、任务编排、智能体通信、主管定时唤醒、退修与暂停恢复。",
+  "topics": [
+    "agent-skills", "multi-agent", "multi-agent-systems", "multi-agent-orchestration",
+    "agent-teams", "agent-communication", "agent-to-agent", "workflow-orchestration",
+    "task-delegation", "human-in-the-loop", "peer-review", "python", "offline-first"
+  ]
+}

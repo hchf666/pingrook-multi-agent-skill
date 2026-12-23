@@ -1,0 +1,13 @@
+{
+  "goal": "Describe a tiny queue-time sample",
+  "intent": "Keep a long wait visible alongside a typical one.",
+  "bounds": ["Fictional minutes only.", "No external services."],
+  "team": {
+    "host": {"lead": null, "role": "Decision owner", "skills": [], "allow": ["review"]},
+    "reader": {"lead": "host", "role": "Analyst with a local tool", "skills": ["analyze"], "allow": ["work", "contact"]},
+    "method": {"lead": "host", "role": "Method adviser", "skills": [], "allow": ["contact"], "facts": {"metric": "Median is appropriate for this skewed sample."}}
+  },
+  "gateways": ["reader"],
+  "limits": {"budget": 12, "width": 1, "revisions": 2, "timeout": 12},
+  "tasks": {"wait": {"goal": "Describe the typical queue time", "owner": "reader", "skill": "analyze", "input": [3, 3, 4, 6, 90], "require": ["median=4"]}}
+}

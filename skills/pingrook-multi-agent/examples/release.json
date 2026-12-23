@@ -1,0 +1,23 @@
+{
+  "goal": "Prepare a reversible release note for Kite 2.4",
+  "intent": "A reader should know what changed and how to undo it.",
+  "bounds": ["Use the supplied fixtures only.", "No deployment or public posting."],
+  "limits": {"budget": 32, "width": 2, "revisions": 2, "timeout": 15},
+  "gateways": ["editor", "ops"],
+  "team": {
+    "owner": {"lead": null, "role": "Final reader", "skills": [], "allow": ["review", "contact"]},
+    "editor": {"lead": "owner", "role": "Editorial lead", "skills": ["collect"], "allow": ["review", "contact", "work", "handoff"]},
+    "ops": {"lead": "owner", "role": "Operations lead", "skills": [], "allow": ["review", "contact", "handoff"], "facts": {"scope": "Internal preview only."}},
+    "writer": {"lead": "editor", "role": "Release author", "skills": ["lines"], "allow": ["work", "contact"]},
+    "tester": {"lead": "ops", "role": "Test analyst", "skills": ["counts"], "allow": ["work", "contact"], "facts": {"Rollback": "Rollback to Kite 2.3 using the saved profile."}}
+  },
+  "tasks": {
+    "notes": {"owner": "writer", "goal": "Describe the new search filter", "skill": "lines", "input": ["Kite 2.4 keeps the last search filter."], "require": ["Rollback"]},
+    "checks": {"owner": "tester", "goal": "Count outcomes", "skill": "counts", "input": ["pass", "pass", "skip", "pass"], "require": ["pass=3", "skip=1"]},
+    "brief": {"owner": "editor", "goal": "Assemble a preview", "skill": "collect", "input": "Kite 2.4 / preview", "needs": ["notes", "checks"], "require": ["Rollback", "skip=1", "Internal preview"],
+      "consult": [
+        {"kind": "challenge", "to": "ops", "topic": "scope", "text": "One test was skipped. Is general release justified?"},
+        {"kind": "fyi", "to": "tester", "text": "Skipped tests remain visible in the note."}
+      ]}
+  }
+}

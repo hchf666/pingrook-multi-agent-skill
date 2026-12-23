@@ -1,0 +1,19 @@
+{
+  "goal": "Summarize a fictional reading-time pilot",
+  "intent": "Show the arithmetic and preserve the sampling caveat.",
+  "bounds": ["Report descriptive figures only.", "Use no external data."],
+  "limits": {"budget": 40, "width": 1, "revisions": 2, "timeout": 15},
+  "gateways": ["chair"],
+  "team": {
+    "desk": {"lead": null, "role": "Study owner", "skills": [], "allow": ["review", "contact"]},
+    "chair": {"lead": "desk", "role": "Methods lead", "skills": [], "allow": ["review", "handoff", "contact"]},
+    "stats": {"lead": "chair", "role": "Quantitative reader", "skills": ["mean"], "allow": ["work", "contact"]},
+    "scribe": {"lead": "chair", "role": "Synthesis", "skills": ["collect"], "allow": ["work", "contact"]},
+    "curator": {"lead": "desk", "role": "Source keeper", "skills": [], "allow": ["contact"], "facts": {"sample": "Convenience sample of four volunteers.", "units": "Unit is seconds per page."}}
+  },
+  "tasks": {
+    "timing": {"owner": "stats", "goal": "Compute the average time", "skill": "mean", "input": [32, 50, 46, 36], "require": ["n=4", "seconds"],
+      "consult": [{"kind": "ask", "to": "curator", "topic": "units", "text": "Which time unit was recorded?"}]},
+    "abstract": {"owner": "scribe", "goal": "Report the pilot with its scope", "skill": "collect", "input": "Reading time / pilot only", "needs": ["timing"], "require": ["sample", "mean=41.00"]}
+  }
+}
