@@ -2,7 +2,7 @@
 
 Keep day-to-day changes under Unreleased. Choose one version for the combined changes when preparing a public release.
 
-## 0.3.0 (unreleased)
+## 0.3.0
 
 - See who is waiting with the read-only `brief` command and linked HTML report. Optional `peers` lists restrict contacts per task.
 - Check reply and draft identity during verification and resume. Reject duplicate replies, stale decisions and altered handoffs.
