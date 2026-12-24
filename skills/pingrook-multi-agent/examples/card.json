@@ -1,0 +1,141 @@
+{
+  "goal": "Can readers tell how many visits and how many distinct people?",
+  "intent": "A repeat visit must not be counted as another person. Label both totals.",
+  "bounds": [
+    "Use synthetic events only. Keep visit IDs with the analyst.",
+    "Review one local preview. No publication."
+  ],
+  "limits": {
+    "budget": 20,
+    "width": 2,
+    "revisions": 1,
+    "timeout": 15
+  },
+  "team": {
+    "desk": {
+      "role": "Decision owner",
+      "lead": null,
+      "allow": [
+        "review"
+      ],
+      "skills": []
+    },
+    "editor": {
+      "role": "Editor and final assembler",
+      "lead": "desk",
+      "allow": [
+        "work",
+        "review",
+        "contact"
+      ],
+      "skills": [
+        "capture",
+        "assemble"
+      ]
+    },
+    "analyst": {
+      "role": "Visits counter",
+      "lead": "editor",
+      "allow": [
+        "work",
+        "contact"
+      ],
+      "skills": [
+        "audit_count"
+      ],
+      "facts": {
+        "events": "A,A,B"
+      }
+    },
+    "writer": {
+      "role": "Caption writer",
+      "lead": "editor",
+      "allow": [
+        "work",
+        "contact"
+      ],
+      "skills": [
+        "audit_units"
+      ]
+    }
+  },
+  "gateways": [
+    "editor"
+  ],
+  "plans": {
+    "preview": {
+      "project": "visitor-summary",
+      "item": "Visitor count card",
+      "version": "1",
+      "stage": "sample",
+      "scope": "Check one card and assemble one corrected preview",
+      "effort": "At most 20 local rule calls",
+      "stop": "Stop before distribution",
+      "lead": "editor"
+    }
+  },
+  "tasks": {
+    "source": {
+      "owner": "editor",
+      "skill": "capture",
+      "goal": "Freeze one shared slice for review. Acceptance here only identifies the original.",
+      "peers": [],
+      "input": {
+        "revision": "r1",
+        "visits": "3",
+        "caption": "3 people",
+        "analyst": "analyst",
+        "writer": "writer"
+      },
+      "plan": "preview"
+    },
+    "caption": {
+      "owner": "analyst",
+      "skill": "audit_count",
+      "goal": "Check the caption against distinct visitors. Return it directly to its author.",
+      "input": "writer",
+      "peers": [
+        "writer"
+      ],
+      "needs": [
+        "source"
+      ],
+      "accept_at": "editor",
+      "plan": "preview"
+    },
+    "visits": {
+      "owner": "writer",
+      "skill": "audit_units",
+      "goal": "Check the number label. Return it directly to its author.",
+      "input": "analyst",
+      "peers": [
+        "analyst"
+      ],
+      "needs": [
+        "source"
+      ],
+      "accept_at": "editor",
+      "plan": "preview"
+    },
+    "combined": {
+      "owner": "editor",
+      "skill": "assemble",
+      "goal": "Show both authors the same assembled preview. Submit only after both checks.",
+      "input": {
+        "revision": "r2",
+        "analyst": "analyst",
+        "writer": "writer"
+      },
+      "peers": [
+        "analyst",
+        "writer"
+      ],
+      "needs": [
+        "source",
+        "visits",
+        "caption"
+      ],
+      "plan": "preview"
+    }
+  }
+}

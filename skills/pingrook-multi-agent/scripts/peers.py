@@ -8,7 +8,7 @@ from itertools import combinations
 from time import monotonic
 
 from actions import Actions
-from contract import require, root
+from contract import check_notes, require, root
 
 
 def send(conn, data):
@@ -230,6 +230,12 @@ class Pool:
         top = root(self.config)
         if target == top and envelope["kind"] in ("submit", "handoff"):
             require(sender in self.config["gateways"], "formal delivery denied")
+        if envelope["kind"] in ("ask", "challenge", "propose", "fyi"):
+            task = self.config["tasks"][envelope["task"]]
+            note = envelope["body"]
+            require(sender == task["owner"], "only the assigned author can initiate")
+            check_notes([note], self.config["team"], sender, task.get("peers"))
+            require(note["to"] == target and note["kind"] == envelope["kind"], "route mismatch")
         # Arm the receiving endpoint before writing, even for a large frame.
         header = {k: v for k, v in envelope.items() if k != "body"}
         replies = self.batch(

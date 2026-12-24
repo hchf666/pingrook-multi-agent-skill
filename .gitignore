@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+/runs/
+/dist/
+*.tmp
+state.json
+review.html
+.env*
+.venv/
+.ruff_cache/
+.DS_Store
+Thumbs.db

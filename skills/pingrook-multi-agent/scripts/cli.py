@@ -11,13 +11,16 @@ from contextlib import contextmanager
 from pathlib import Path
 from time import sleep, strftime
 
+from actions import BUILTIN
 from audit import describe, report, summary, verify
-from contract import read, require, validate
+from brief import text_brief
+from contract import fields, read, require, string, validate
 from engine import Engine, initial, record
 from peers import Pool
+from scope import validate_snapshot
 
 HOME = Path(__file__).resolve().parents[1]
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 SKILL_FILES = (
     "SKILL.md",
     "LICENSE",
@@ -25,6 +28,17 @@ SKILL_FILES = (
     "examples/release.json",
     "examples/study.json",
     "examples/zh.json",
+    "examples/catalog.json",
+    "examples/relay.py",
+    "examples/relay.json",
+    "examples/card.json",
+    "examples/card-approved.json",
+    "examples/card.py",
+    "examples/solo.json",
+    "references/shared-work.md",
+    "examples/sample-only.json",
+    "examples/catalog-approved.json",
+    "references/approvals.md",
     "references/host.md",
     "references/runtime.md",
     "references/chat.md",
@@ -32,10 +46,12 @@ SKILL_FILES = (
     "references/timers.md",
     "scripts/actions.py",
     "scripts/audit.py",
+    "scripts/brief.py",
     "scripts/cli.py",
     "scripts/contract.py",
     "scripts/engine.py",
     "scripts/peers.py",
+    "scripts/scope.py",
     "scripts/wake.py",
 )
 
@@ -92,6 +108,7 @@ def show(e):
 
 
 def execute(args):
+    decisions = read(args.decisions) if args.decisions else {}
     plugin = args.plugin.resolve() if args.plugin else None
     digest = hashlib.sha256(plugin.read_bytes()).hexdigest() if plugin else None
     require(args.pause_after is None or args.pause_after >= 0, "pause-after must be nonnegative")
@@ -103,6 +120,7 @@ def execute(args):
         config = validate(
             read(HOME / "examples" / (args.name + ".json") if args.cmd == "demo" else args.config)
         )
+        validate_snapshot(config, decisions)
         s = initial(config, digest)
         label = getattr(args, "name", "run")
         folder = args.out or Path("runs") / (
@@ -115,6 +133,7 @@ def execute(args):
             s = read(path)
             require(s["format"] == 1 and s["plugin"] == digest, "use same release and --plugin")
             verify(s)
+            validate_snapshot(s["config"], decisions)
             if s["status"] == "done":
                 print(summary(s))
                 return 0
@@ -142,6 +161,7 @@ def execute(args):
             extra=getattr(args, "more", 0),
             cleared=getattr(args, "clear", []),
             recovery=getattr(args, "recover", False),
+            decisions=decisions,
         )
 
         def save():
@@ -180,6 +200,19 @@ def execute(args):
         return {"done": 0, "paused": 2}.get(s["status"], 1)
 
 
+def solo(task):
+    """Read-only self-check. Never open a team run, load plugins or provide sign-off."""
+    fields(task, ["goal", "skill", "input", "expected"])
+    goal, skill = string(task["goal"]), string(task["skill"])
+    expected = string(task["expected"], 12000)
+    require(skill in ("counts", "mean", "lines"), "solo only supports counts, mean and lines")
+    require(type(task["input"]) is list and 1 <= len(task["input"]) <= 1000, "use 1..1000 rows")
+    result = string(BUILTIN[skill]({"task": task}), 12000)
+    print(f"SOLO / self-check only / no independent review\n{goal}\n{result}")
+    require(result == expected, "self-check failed")
+    print("OK  exact match")
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")
@@ -208,15 +241,23 @@ def main():
         p.add_argument(
             "--plugin", type=Path, help="trusted local Python code (full user privileges)"
         )
+        p.add_argument(
+            "--decisions", type=Path, help="current decision snapshot for offline rehearsal only"
+        )
         p.add_argument("--pause-after", type=int, help="pause at this round boundary")
         p.add_argument("--pace", default=0, type=float, help="seconds between rounds")
-    for name in ("status", "trace", "verify"):
+    for name in ("status", "brief", "trace", "verify"):
         sub.add_parser(name).add_argument("folder", type=Path)
     sub.add_parser("check").add_argument("config", type=Path)
+    sub.add_parser("solo", help="read-only self-check for one small input").add_argument(
+        "config", type=Path, nargs="?", default=HOME / "examples/solo.json"
+    )
     sub.add_parser("install").add_argument("parent", type=Path, help="your host's skills directory")
     args = parser.parse_args()
     try:
-        if args.cmd == "check":
+        if args.cmd == "solo":
+            solo(read(args.config))
+        elif args.cmd == "check":
             validate(read(args.config))
             print("OK  project structure and routes")
         elif args.cmd == "install":
@@ -234,10 +275,14 @@ def main():
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(HOME / item, dest)
             print("Installed", target)
-        elif args.cmd in ("verify", "status", "trace"):
+        elif args.cmd in ("verify", "status", "brief", "trace"):
             s = read(args.folder / "state.json")
             if args.cmd == "verify":
                 print(f"OK  {verify(s)} matched pipe receipts")
+            elif args.cmd == "brief":
+                verify(s)
+                for line in text_brief(s):
+                    print(line)
             elif args.cmd == "trace":
                 for e in s["events"]:
                     show(e)

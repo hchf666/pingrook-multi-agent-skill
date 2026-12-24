@@ -3,7 +3,10 @@
 import json
 from html import escape
 
-from contract import require, root, validate
+from brief import brief
+from brief import caption as actor_caption
+from contract import check_notes, require, root, validate
+from scope import blocked
 
 
 def verify(s):
@@ -14,13 +17,18 @@ def verify(s):
     paused = set()
     received = set()
     accepted = {}
+    assignments, submissions, open_questions = {}, {}, {}
+    revisions = {k: 1 for k in c["tasks"]}
+    closed = set()
     spent = 0
     session = 0
+    waiting = blocked(c, {})
     for seq, e in enumerate(s["events"], 1):
         kind = e["kind"]
         require(seq == e["seq"], "sequence gap")
         if kind == "boot":
             session += 1
+            waiting = blocked(c, e.get("decisions", {}))
             finishing = {}
             paused = set()
             received = set()
@@ -33,6 +41,8 @@ def verify(s):
             )
         elif kind == "batch":
             require(not finishing and 0 < len(e["calls"]) <= c["limits"]["width"], "invalid batch")
+            for task_id, _ in e["calls"].values():
+                require(task_id in c["tasks"] and task_id not in waiting, "unapproved call")
             spent += len(e["calls"])
         elif kind == "freeze":
             finishing[top] = True
@@ -67,46 +77,86 @@ def verify(s):
                 received.add(a)
             else:
                 require(not finishing, "work after freeze")
-                t = c["tasks"][e["task"]]
+                key = e["task"]
+                require(key not in waiting, "unapproved work message")
+                t = c["tasks"][key]
+                attempt = e["attempt"]
+                require(key not in closed and attempt == revisions[key], "stale task or draft")
+                if parent:
+                    require(parent["attempt"] == attempt or kind == "submit", "stale reference")
+                if kind != "assign":
+                    require(key in assignments, "missing assignment")
+                if key in open_questions:
+                    require(kind == "answer", "unanswered question")
                 if kind == "assign":
                     require(
-                        a == team[t["owner"]]["lead"]
+                        key not in assignments
+                        and not parent
+                        and a == team[t["owner"]]["lead"]
                         and b == t["owner"]
                         and set(t.get("needs", [])) <= accepted.keys(),
                         "early assignment",
                     )
+                    assignments[key] = e["id"]
                 elif kind == "answer":
                     require(
                         parent
+                        and open_questions.get(key) == parent["id"]
                         and parent["kind"] in ("ask", "challenge", "propose")
                         and parent["sender"] == b
                         and parent["target"] == a,
                         "unpaired reply",
                     )
+                    del open_questions[key]
                 elif kind in ("submit", "handoff"):
                     require(team[a]["lead"] == b and (b != top or a in c["gateways"]), "bad route")
                     if kind == "submit":
                         require(a == t["owner"], "wrong author")
+                        require(
+                            e["reply_to"] == assignments[key] and key not in submissions,
+                            "stale assignment",
+                        )
                     else:
                         require(
-                            parent and parent["kind"] == "accept" and parent["sender"] == a,
+                            parent
+                            and parent["kind"] == "accept"
+                            and parent["sender"] == a
+                            and submissions.get(key) == parent["id"]
+                            and messages[parent["reply_to"]]["body"] == e["body"],
                             "unreviewed handoff",
                         )
+                    submissions[key] = e["id"]
                 elif kind in ("accept", "revise", "hold"):
                     require(
                         parent
                         and parent["kind"] in ("submit", "handoff")
-                        and parent["target"] == a,
+                        and parent["target"] == a
+                        and submissions.get(key) == parent["id"]
+                        and e["body"]["decision"] == kind,
                         "bad verdict",
                     )
                     if kind == "accept":
                         require(b == parent["sender"], "wrong verdict recipient")
+                        submissions[key] = e["id"]
                         if a == t.get("accept_at", top):
+                            closed.add(key)
                             accepted[e["task"]] = parent["body"]
                     else:
                         require(b == t["owner"], "wrong revision recipient")
+                        if kind == "revise":
+                            del submissions[key]
+                            if attempt > c["limits"]["revisions"]:
+                                closed.add(key)
+                            else:
+                                revisions[key] += 1
+                                assignments[key] = e["id"]
                 else:
                     require(kind in ("ask", "challenge", "propose", "fyi"), "unknown message")
+                    require(not parent and a == t["owner"] and key not in submissions, "bad peer")
+                    check_notes([e["body"]], team, a, t.get("peers"))
+                    require(e["body"]["to"] == b and e["body"]["kind"] == kind, "misrouted note")
+                    if kind != "fyi":
+                        open_questions[key] = e["id"]
             messages[e["id"]] = e
     require(spent == s["spent"] <= s["budget"], "budget mismatch")
     require(s["session"] == session, "invalid session")
@@ -116,6 +166,21 @@ def verify(s):
         require(accepted.keys() == c["tasks"].keys(), "incomplete delivery")
         require(all(j["phase"] == "done" for j in s["jobs"].values()), "open task")
     for k, j in s["jobs"].items():
+        require(j["attempt"] == revisions[k], "wrong current revision")
+        if k in open_questions or j["phase"] == "answer":
+            require(
+                k in open_questions
+                and j["phase"] == "answer"
+                and j.get("pending") == messages[open_questions[k]],
+                "unmatched pending question",
+            )
+        if j["phase"] in ("review", "held"):
+            require(
+                submissions.get(k) == j["reference"]
+                and messages[j["reference"]]["body"] == j["draft"]
+                and messages[j["reference"]]["target"] == j["reviewer"],
+                "wrong review target",
+            )
         if j["phase"] == "done":
             require(accepted.get(k) == j["draft"], "unmatched output")
     return len(messages)
@@ -189,10 +254,18 @@ padding:12px 18px;width:85%}.out{margin-left:auto;background:#e0f6cf;border-radi
 </style><main>""",
         f"<header><b>PINGROOK &nbsp; / &nbsp; RUN {s['session']:02}</b><h1>{esc(c['goal'])}</h1>",
         f"<p>{esc(c['intent'])}</p><code>{esc(summary(s))}</code></header>",
-        "<h2>工作边界</h2><ul>" if zh else "<h2>Boundaries</h2><ul>",
+        "<h2>谁在等谁</h2><article>" if zh else "<h2>Who is waiting?</h2><article>",
     ]
     if zh:
         pieces[0] = pieces[0].replace('lang="en"', 'lang="zh-CN"')
+    if s["status"] == "done":
+        pieces.append("<strong>" + ("已全部验收" if zh else "All accepted") + "</strong>")
+    for line, member, seq in brief(s):
+        title = esc(actor_caption(c, member))
+        peer = f"<a href='#peer-{esc(member)}'>{title}</a>" if member else ""
+        ref = f" · <a href='#e{esc(seq)}'>#{esc(seq)}</a>" if seq else ""
+        pieces.append(f"<div>{esc(line)}{peer}{ref}</div>")
+    pieces.append("</article><h2>" + ("工作边界" if zh else "Boundaries") + "</h2><ul>")
     pieces += [f"<li>{esc(b)}</li>" for b in c["bounds"]]
     pieces.append(
         "</ul><h2>Conversations · 成员对话</h2>"

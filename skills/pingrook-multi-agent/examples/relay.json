@@ -1,0 +1,98 @@
+{
+  "goal": "How far did the feedback travel?",
+  "intent": "Test a handoff for a fictional event notice. No delivery outside this run.",
+  "bounds": [
+    "Use only the supplied facts.",
+    "Only the editor and writer need the correction."
+  ],
+  "limits": {
+    "budget": 18,
+    "width": 2,
+    "revisions": 0,
+    "timeout": 15
+  },
+  "gateways": [
+    "editor"
+  ],
+  "team": {
+    "desk": {
+      "role": "Project owner",
+      "lead": null,
+      "skills": [],
+      "allow": [
+        "review"
+      ]
+    },
+    "editor": {
+      "role": "Notice editor",
+      "lead": "desk",
+      "skills": [
+        "relay"
+      ],
+      "allow": [
+        "contact",
+        "review",
+        "work",
+        "handoff"
+      ]
+    },
+    "writer": {
+      "role": "Notice author",
+      "lead": "editor",
+      "skills": [
+        "remember",
+        "notice"
+      ],
+      "allow": [
+        "contact",
+        "work"
+      ],
+      "facts": {
+        "acceptable_layouts": "text,table"
+      }
+    },
+    "planner": {
+      "role": "Unrelated planner",
+      "lead": "desk",
+      "skills": [],
+      "allow": []
+    }
+  },
+  "tasks": {
+    "relay": {
+      "owner": "editor",
+      "goal": "F7 | Must include Friday 17:00 and North Desk | Example layout table",
+      "skill": "relay",
+      "input": {
+        "recipient": "writer"
+      },
+      "peers": [
+        "writer"
+      ]
+    },
+    "note": {
+      "owner": "writer",
+      "goal": "Save a rule for the next draft of this notice.",
+      "skill": "remember",
+      "input": "Next revision of this notice",
+      "needs": [
+        "relay"
+      ],
+      "peers": [],
+      "accept_at": "editor"
+    },
+    "notice": {
+      "owner": "writer",
+      "goal": "Read your note before choosing the next draft.",
+      "skill": "notice",
+      "input": [
+        "Please register by Friday 17:00.",
+        "Please register at North Desk by Friday 17:00."
+      ],
+      "needs": [
+        "note"
+      ],
+      "peers": []
+    }
+  }
+}

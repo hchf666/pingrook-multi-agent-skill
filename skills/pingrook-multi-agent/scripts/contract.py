@@ -64,11 +64,12 @@ def chain(config, member):
         member = config["team"][member]["lead"]
 
 
-def check_notes(notes, team, owner):
+def check_notes(notes, team, owner, peers=None):
     require(type(notes) is list and len(notes) <= 8, "up to eight contacts per plan")
     for note in notes:
         fields(note, ["to", "kind", "text"], ["topic"])
         require(note["to"] in team and note["to"] != owner, "invalid peer")
+        require(peers is None or note["to"] in peers, "peer outside task scope")
         require(note["kind"] in ("ask", "challenge", "propose", "fyi"), "unknown contact type")
         string(note["text"])
         if "topic" in note:
@@ -80,8 +81,16 @@ def check_notes(notes, team, owner):
     return notes
 
 
+def validate_plan(plan):
+    fields(plan, ["project", "item", "version", "stage", "scope", "effort", "stop", "lead"])
+    for value in plan.values():
+        string(value)
+    require(plan["stage"] in ("sample", "production"), "unknown plan stage")
+
+
 def validate(c):
-    fields(c, ["goal", "intent", "bounds", "team", "gateways", "tasks", "limits"], ["locale"])
+    required = ["goal", "intent", "bounds", "team", "gateways", "tasks", "limits"]
+    fields(c, required, ["locale", "plans"])
     require(c.get("locale", "en") in ("zh", "en"), "unsupported locale")
     string(c["goal"])
     string(c["intent"])
@@ -118,14 +127,24 @@ def validate(c):
             seen.add(p)
     for i in strings(c["gateways"]):
         require(i in team and team[i]["lead"] == top, "gateways must report to root")
+    plans = c.get("plans", {})
+    if "plans" in c:
+        names(plans, 100)
+        for plan in plans.values():
+            validate_plan(plan)
+            lead = plan["lead"]
+            require(lead in team and "review" in team[lead]["allow"], "invalid decision lead")
+        require(len({p["project"] for p in plans.values()}) == 1, "mixed project plans")
     tasks = c["tasks"]
     names(tasks, 100)
     for k, t in tasks.items():
         fields(
             t,
             ["goal", "owner", "skill", "input"],
-            ["needs", "require", "consult", "hold", "accept_at"],
+            ["needs", "require", "consult", "hold", "accept_at", "peers", "plan"],
         )
+        if "plan" in t:
+            require(string(t["plan"]) in plans, f"unknown plan for {k}")
         string(t["goal"])
         string(t["skill"])
         require(type(t.get("hold", False)) is bool, f"bad hold flag for {k}")
@@ -147,8 +166,13 @@ def validate(c):
             require("review" in team[reviewer]["allow"], f"{reviewer} cannot review")
         for sender in path[1:-1]:
             require("handoff" in team[sender]["allow"], f"{sender} cannot hand off")
-        check_notes(t.get("consult", []), team, i)
+        if "peers" in t:
+            require(set(strings(t["peers"])) <= team.keys() - {i}, f"invalid peers for {k}")
+        check_notes(t.get("consult", []), team, i, t.get("peers"))
         require(len(json.dumps(t["input"], allow_nan=False)) < 250000, "input too large")
+    for key, task in tasks.items():
+        if any("plan" in tasks[dep] for dep in task.get("needs", [])):
+            require("plan" in task, f"{key} must identify the scope for using a gated input")
     done = set()
     while len(done) != len(tasks):
         ready = {k for k, t in tasks.items() if set(t.get("needs", [])) <= done} - done

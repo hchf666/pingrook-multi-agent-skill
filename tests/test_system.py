@@ -13,9 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "skills" / "pingrook-multi-agent"
 sys.path.insert(0, str(APP / "scripts"))
 
+from actions import load_adapter  # noqa: E402
 from audit import verify  # noqa: E402
 from cli import lock  # noqa: E402
 from contract import validate  # noqa: E402
+from scope import blocked  # noqa: E402
 
 
 def load(path):
@@ -132,6 +134,10 @@ class System(unittest.TestCase):
             [e.get("task") for e in s["events"] if e.get("target") == "owner"], ["report"]
         )
         self.assertEqual(s["jobs"]["text"]["attempt"], 2)
+        report = (self.dest / "review.html").read_text(encoding="utf-8")
+        self.assertIn("谁在等谁", report)
+        self.assertIn("数据核验 (analyst)", report)
+        self.assertIn("已全部验收", report)
 
     def test_pause_halfway_through_exchange(self):
         s = self.start(example(), "--pause-after", "7", code=2)
@@ -149,6 +155,388 @@ class System(unittest.TestCase):
         self.assertEqual(s["status"], "done")
         self.assertEqual(sum(e["kind"] == "ask" for e in s["events"]), 1)
         self.cli("verify", self.dest)
+
+    def test_scoped_contacts(self):
+        c = example()
+        c["team"]["ops"]["facts"]["Rollback"] = "Rollback via an out-of-scope source."
+        c["tasks"]["notes"]["peers"] = ["tester"]
+        s = self.start(c)
+        self.assertEqual([e["target"] for e in s["events"] if e["kind"] == "ask"], ["tester"])
+        s["config"]["tasks"]["notes"]["peers"] = []
+        with self.assertRaisesRegex(ValueError, "peer outside"):
+            verify(s)
+
+    def test_denied_peers(self):
+        for peers in ([], ["ops"], ["missing"], ["editor"], None, ["tester", "tester"]):
+            c = example()
+            c["tasks"]["brief"]["peers"] = peers
+            with self.subTest(peers=peers), self.assertRaises(ValueError):
+                validate(c)
+        c = example()
+        c["tasks"]["notes"]["peers"] = []
+        s = self.start(c, code=2)
+        self.assertFalse(any(e["kind"] == "ask" for e in s["events"]))
+        self.assertIn("revision cap", s["reason"])
+
+    def test_plugin_cannot_widen_task_route(self):
+        plugin = self.base / "other.py"
+        plugin.write_text(
+            "def plan(ctx):\n"
+            "    ctx['task']['peers'] = ['ops']\n"
+            "    return [{'kind':'ask','text':'check','to':'ops'}]\n",
+            encoding="utf-8",
+        )
+        c = example()
+        c["tasks"]["notes"]["peers"] = ["tester"]
+        c["limits"]["width"] = 1
+        s = self.start(c, "--plugin", plugin, code=1)
+        self.assertIn("peer outside task scope", s["reason"])
+        self.assertFalse(any(e["kind"] == "ask" for e in s["events"]))
+
+    def test_brief_is_read_only_and_resolves_once(self):
+        s = self.start(example(), "--pause-after", "7", code=2)
+        checkpoint = (self.dest / "state.json").read_bytes()
+        q = next(e for e in s["events"] if e["kind"] == "ask")
+        result = self.cli("brief", self.dest)
+        self.assertIn(b"notes v2", result)
+        self.assertIn(b"writer awaits tester", result)
+        self.assertIn(b"4/4", result)
+        self.assertEqual((self.dest / "state.json").read_bytes(), checkpoint)
+        html = (self.dest / "review.html").read_text(encoding="utf-8")
+        self.assertIn("writer awaits <a href='#peer-tester'>tester</a>", html)
+        self.assertIn(f"href='#e{q['seq']}'", html)
+        s["jobs"]["notes"]["pending"]["body"]["to"] = "ops"
+        with self.assertRaisesRegex(ValueError, "unmatched pending"):
+            verify(s)
+        self.cli("resume", self.dest)
+        result = self.cli("brief", self.dest)
+        self.assertNotIn(b"awaits", result)
+        self.assertNotIn(b"Stop receipts", result)
+        self.assertEqual(result.count(f"#{q['seq']} answered by tester".encode()), 1)
+
+    def test_stale_verdict_and_duplicate_reply(self):
+        s = self.start(example())
+        bad = copy.deepcopy(s)
+        old = next(e for e in bad["events"] if e["kind"] == "submit" and e["task"] == "notes")
+        accepted = next(e for e in bad["events"] if e["kind"] == "accept" and e["task"] == "notes")
+        accepted["reply_to"] = old["id"]
+        with self.assertRaisesRegex(ValueError, "stale reference"):
+            verify(bad)
+        bad = copy.deepcopy(s)
+        i = next(i for i, e in enumerate(bad["events"]) if e["kind"] == "answer")
+        again = dict(bad["events"][i], id="late-answer")
+        bad["events"].insert(i + 1, again)
+        for seq, event in enumerate(bad["events"], 1):
+            event["seq"] = seq
+        with self.assertRaisesRegex(ValueError, "unpaired reply"):
+            verify(bad)
+        bad = copy.deepcopy(s)
+        next(e for e in bad["events"] if e["kind"] == "handoff")["body"] = "new content"
+        with self.assertRaisesRegex(ValueError, "unreviewed handoff"):
+            verify(bad)
+
+    def test_brief_missing_stop(self):
+        s = self.start(example(), "--pause-after", "0", code=2)
+        s["status"] = "freezing"
+        s["events"].pop()
+        missing = s["events"].pop()["sender"]
+        (self.dest / "state.json").write_text(json.dumps(s), encoding="utf-8")
+        out = self.cli("brief", self.dest)
+        self.assertIn(b"3/4", out)
+        self.assertIn(f"Missing receipt {missing}".encode(), out)
+        self.assertIn(b"Root confirmation pending", out)
+
+    def card_flags(self):
+        return ("--plugin", APP / "examples/card.py",
+                "--decisions", APP / "examples/card-approved.json")
+
+    def test_neighbors_return_same_slice_and_recheck_the_exact_preview(self):
+        s = self.start(example("card"), *self.card_flags())
+        events = [e for e in s["events"] if "id" in e]
+        asks = [e for e in events if e["kind"] == "challenge"]
+        original = json.loads(s["jobs"]["source"]["draft"])
+        self.assertEqual(len(asks), 2)
+        self.assertEqual({(e["sender"], e["target"]) for e in asks},
+                         {("analyst", "writer"), ("writer", "analyst")})
+        self.assertTrue(all(json.loads(e["body"]["text"])["source"] == original for e in asks))
+        self.assertNotIn("A,A,B", json.dumps(events))
+        for ask in asks:
+            reply, = [e for e in events if e.get("reply_to") == ask["id"]]
+            patch = json.loads(s["jobs"][ask["task"]]["draft"])
+            self.assertEqual((reply["sender"], reply["body"]), (patch["author"], patch["value"]))
+        job = s["jobs"]["combined"]
+        self.assertEqual(json.loads(job["draft"]),
+                         {"revision": "r2", "visits": "3 visits", "caption": "2 people"})
+        checks = [e for e in events if e["kind"] == "ask"]
+        self.assertEqual({e["target"] for e in checks}, {"analyst", "writer"})
+        self.assertTrue(all(e["body"]["text"] == job["draft"] for e in checks))
+        self.assertEqual(job["sender"], "editor")
+        self.assertEqual(job["phase"], "done")
+        # A reply concerning a different version cannot support this preview.
+        adapter = load_adapter(APP / "examples/card.py")
+        ctx = dict(task=s["config"]["tasks"]["combined"], discussion=job["discussion"],
+                   dependencies={k: s["jobs"][k]["draft"] for k in ("source", "caption", "visits")})
+        self.assertEqual(adapter.assemble(ctx), job["draft"])
+        ctx["discussion"][0]["message"]["text"] = s["jobs"]["source"]["draft"]
+        self.assertIn("blocked", json.loads(adapter.assemble(ctx)))
+
+    def test_one_contributor_can_use_several_skills_without_reading_private_events(self):
+        c = example("card")
+        c["team"]["writer"]["skills"].append("audit_count")
+        c["team"]["analyst"]["facts"]["events"] = "A,B,A,C"
+        s = self.start(c, *self.card_flags())
+        draft = json.loads(s["jobs"]["combined"]["draft"])
+        self.assertEqual((draft["visits"], draft["caption"]), ("4 visits", "3 people"))
+        self.assertNotIn("A,B,A,C", json.dumps(s["events"]))
+
+    def test_duplicate_counting_roles_do_not_cover_wording(self):
+        c = example("card")
+        c["team"]["writer"]["skills"] = ["audit_count"]
+        c["tasks"]["visits"]["skill"] = "audit_count"
+        s = self.start(c, *self.card_flags(), code=2)
+        self.assertIn("distinct counting and wording", s["jobs"]["source"]["feedback"])
+        self.assertFalse(any(e["kind"] == "challenge" for e in s["events"]))
+
+    def test_card_requires_current_scope_and_contact_permission(self):
+        c = example("card")
+        c["team"]["writer"]["allow"].remove("contact")
+        s = self.start(c, "--plugin", APP / "examples/card.py", code=2)
+        self.assertEqual(s["spent"], 0)
+        self.cli("resume", self.dest, *self.card_flags(), code=2)
+        s = self.state()
+        self.assertIn("Missing contact permission", s["jobs"]["source"]["feedback"])
+        self.assertFalse(any(e["kind"] in ("ask", "challenge") for e in s["events"]))
+
+    def test_solo_is_a_read_only_self_check(self):
+        out = self.cli("solo")
+        self.assertIn(b"North=2, South=1", out)
+        self.assertIn(b"no independent review", out)
+        self.assertNotIn(b"online", out)
+        self.assertEqual(list(self.base.iterdir()), [])
+        bad = self.base / "bad.json"
+        for task in (dict(example("solo"), expected="North=3"),
+                     dict(example("solo"), plan="preview"),
+                     dict(example("solo"), skill="assemble"), example("card")):
+            bad.write_text(json.dumps(task), encoding="utf-8")
+            self.cli("solo", bad, code=1)
+        self.cli("solo", "--plugin", APP / "examples/card.py", code=2)
+
+    def test_two_hops_then_author_reads_note_after_restart(self):
+        c = example("relay")
+        plugin = APP / "examples/relay.py"
+        s = self.start(c, "--plugin", plugin, "--pause-after", "3", code=2)
+        # A delivery receipt without an answer cannot prove understanding.
+        messages = [e for e in s["events"] if e.get("task") == "relay"]
+        self.assertEqual([(e["sender"], e["target"]) for e in messages],
+                         [("desk", "editor"), ("editor", "writer")])
+        ask = messages[1]
+        self.assertEqual(json.loads(ask["body"]["text"])["example"], "table")
+        self.assertEqual(s["jobs"]["relay"]["phase"], "answer")
+        self.cli("resume", self.dest, "--plugin", plugin, "--pause-after", "9", code=2)
+        s = self.state()
+        reply, = [e for e in s["events"] if e["kind"] == "answer"]
+        self.assertEqual((reply["sender"], reply["reply_to"]), ("writer", ask["id"]))
+        self.assertEqual(json.loads(reply["body"])["would_accept"], ["text", "table"])
+        self.assertEqual(s["jobs"]["note"]["phase"], "done")
+        note = json.loads(s["jobs"]["note"]["draft"])
+        self.assertEqual(note["ref"], "F7")
+        self.assertEqual(note["optional_layout"], "table")
+        self.assertEqual(s["jobs"]["notice"]["phase"], "ready")
+        self.cli("resume", self.dest, "--plugin", plugin)
+        s = self.state()
+        self.assertEqual(s["status"], "done")
+        work = [e for e in s["events"] if e.get("task")]
+        self.assertFalse(any("planner" in (e["sender"], e["target"]) for e in work))
+        self.assertEqual(sum(e["kind"] == "ask" for e in work), 1)
+        self.assertEqual([(e["task"], e["session"]) for e in work
+                          if e["sender"] == "writer" and e["kind"] == "submit"],
+                         [("note", 2), ("notice", 3)])
+        self.assertEqual(s["jobs"]["notice"]["draft"], c["tasks"]["notice"]["input"][1])
+
+    def test_example_mistaken_for_mandate_stops_before_recording(self):
+        c = example("relay")
+        c["team"]["writer"]["facts"]["acceptable_layouts"] = "table"
+        s = self.start(c, "--plugin", APP / "examples/relay.py", code=2)
+        self.assertEqual(s["jobs"]["relay"]["phase"], "held")
+        self.assertIn("example became a layout requirement", s["jobs"]["relay"]["feedback"])
+        self.assertTrue(any(e["kind"] == "answer" for e in s["events"]))
+        self.assertFalse(any(e.get("task") in ("note", "notice") for e in s["events"]))
+
+    def test_saved_note_does_not_prove_artifact_passed(self):
+        c = example("relay")
+        c["tasks"]["notice"]["input"] = ["Please register by Friday 17:00."]
+        s = self.start(c, "--plugin", APP / "examples/relay.py", code=2)
+        self.assertEqual(s["jobs"]["note"]["phase"], "done")
+        self.assertEqual(s["jobs"]["notice"]["phase"], "held")
+        self.assertIn("lacks a required fact", s["jobs"]["notice"]["feedback"])
+        self.assertFalse(any(e["kind"] == "handoff" for e in s["events"]))
+
+    def test_change_source_changes_selection_with_same_candidates(self):
+        c = example("relay")
+        c["tasks"]["relay"]["goal"] = "F8 | Must include Friday 17:00 | Example layout table"
+        s = self.start(c, "--plugin", APP / "examples/relay.py")
+        self.assertEqual(json.loads(s["jobs"]["note"]["draft"])["ref"], "F8")
+        self.assertEqual(s["jobs"]["notice"]["draft"], c["tasks"]["notice"]["input"][0])
+
+    def test_global_hold_precedes_partial_approval(self):
+        c = example("catalog")
+        c["tasks"]["packet"]["hold"] = True
+        sample = APP / "examples/sample-only.json"
+        s = self.start(c, "--decisions", sample, code=2)
+        self.assertEqual(s["spent"], 0)
+        self.assertEqual(s["reason"], "approval needed for packet")
+        self.assertFalse(any(e["kind"] == "assign" for e in s["events"]))
+        self.assertIn(b"Approval required", self.cli("brief", self.dest))
+        self.cli("resume", self.dest, "--clear", "packet", "--decisions", sample, code=2)
+        jobs = self.state()["jobs"]
+        self.assertEqual({k for k, j in jobs.items() if j["phase"] == "done"}, {"proof", "counts"})
+
+    def test_sample_only_keeps_independent_work_moving(self):
+        sample = APP / "examples/sample-only.json"
+        s = self.start(example("catalog"), "--decisions", sample, code=2)
+        self.assertEqual({k for k, j in s["jobs"].items() if j["phase"] == "done"},
+                         {"proof", "counts"})
+        for k in ("edition", "packet"):
+            self.assertEqual(s["jobs"][k]["phase"], "ready")
+            self.assertFalse(any(e.get("task") == k for e in s["events"]))
+        output = self.cli("brief", self.dest)
+        self.assertIn(b"notified only", output)
+        self.assertIn(b"matched via editor", output)
+        self.assertIn(b"Stop before distribution", output)
+        self.assertEqual(s["spent"], 6)
+        # A legacy hold flag, extra budget or recovery cannot authorize new scope.
+        self.cli("resume", self.dest, "--clear", "edition", code=1)
+        self.cli("resume", self.dest, "--recover", "--more", "1", code=2)
+        self.assertEqual(self.state()["spent"], 6)
+        self.assertIn(b"missing", self.cli("brief", self.dest))
+        self.cli("resume", self.dest, "--decisions", APP / "examples/catalog-approved.json")
+        s = self.state()
+        self.assertEqual(s["status"], "done")
+        self.assertEqual(s["spent"], 12)
+        self.assertEqual(sum(e["kind"] == "assign" for e in s["events"]), 4)
+
+    def test_user_decision_in_lead_chat_needs_no_owner_reapproval(self):
+        c = example("catalog")
+        approvals = example("catalog-approved")
+        self.assertEqual(approvals["edition"]["via"], "editor")
+        self.assertEqual(blocked(c, approvals), {})
+        approvals["edition"]["via"] = "desk"
+        self.assertEqual(blocked(c, approvals), {})
+        approvals["edition"]["via"] = "writer"
+        self.assertEqual(set(blocked(c, approvals)), {"edition", "packet"})
+        approvals["edition"]["via"] = "editor"
+        for source in ("lead", "ticket", "notice", "silence", "withdrawn", "quoted_user"):
+            approvals["edition"]["source"] = source
+            with self.subTest(source=source):
+                self.assertEqual(set(blocked(c, approvals)), {"edition", "packet"})
+
+    def test_same_start_comparison_covers_only_one_extra_round(self):
+        c = example("catalog")
+        c["limits"]["revisions"] = 0
+        baseline = c["tasks"]["counts"]["input"]
+        sample = c["plans"]["proof"]
+        c["plans"], c["tasks"] = {}, {}
+        for n in (2, 3):
+            key = f"round{n}"
+            c["plans"][key] = dict(
+                sample, scope=f"Round {n} only / inventory-v1 / lines-v1 vs counts-v1 / one pass each",
+                stop="Report both results and stop",
+            )
+            for owner, skill in (("writer", "lines"), ("reader", "counts")):
+                c["tasks"][f"{skill}{n}"] = {
+                    "owner": owner, "skill": skill, "goal": "Show the camera inventory",
+                    "input": baseline.copy(), "plan": key, "accept_at": "editor",
+                }
+
+        approved = dict(source="user", via="editor", ref="fictional-round-2",
+                        terms=c["plans"]["round2"])
+        path = self.base / "one-round.json"
+        path.write_text(json.dumps({"round2": approved}), encoding="utf-8")
+        self.start(c, "--decisions", path, "--pause-after", "2", code=2)
+        self.cli("resume", self.dest, "--decisions", path, code=2)
+        s = self.state()
+        rows = s["jobs"]["lines2"]["draft"].splitlines()
+        grouped = s["jobs"]["counts2"]["draft"]
+        self.assertEqual(rows, baseline)
+        self.assertEqual(grouped, "Camera=2, Tripod=1")
+        self.assertEqual(rows.count("Camera"), 2)
+        self.assertEqual(s["spent"], 6)
+
+        # Reusing the decision under another plan name must not extend it.
+        path.write_text(json.dumps({"round2": approved, "round3": approved}), encoding="utf-8")
+        self.cli("resume", self.dest, "--decisions", path, "--more", "8", code=2)
+        self.assertIn(b"changed scope", self.cli("brief", self.dest))
+        s = self.state()
+        self.assertEqual(s["spent"], 6)
+        self.assertFalse(any(e.get("task") in ("lines3", "counts3") for e in s["events"]))
+
+    def test_prior_scope_does_not_extend(self):
+        c = example("catalog")
+        for field, replacement in (
+            ("project", "another"), ("item", "another"), ("version", "1"),
+            ("stage", "sample"), ("scope", "one line"), ("stop", "before assembly"),
+            ("effort", "half an hour"), ("lead", "desk"),
+        ):
+            decisions = example("catalog-approved")
+            decisions["edition"]["terms"][field] = replacement
+            with self.subTest(field=field):
+                reasons = blocked(c, decisions)
+                self.assertIn("changed " + field, reasons["edition"])
+                self.assertEqual(set(reasons), {"edition", "packet"})
+
+    def test_handoff_cannot_resume_from_stale_ticket(self):
+        approved = APP / "examples/catalog-approved.json"
+        initial = self.start(example("catalog"), "--decisions", approved,
+                             "--pause-after", "3", code=2)
+        self.assertEqual(initial["jobs"]["proof"]["phase"], "submit")
+        old = example("catalog-approved")
+        old["proof"]["terms"]["version"] = "1"
+        stale = self.base / "old.json"
+        stale.write_text(json.dumps(old), encoding="utf-8")
+        self.cli("resume", self.dest, "--decisions", stale, "--recover", code=2)
+        s = self.state()
+        self.assertEqual(s["jobs"]["proof"], initial["jobs"]["proof"])
+        self.assertEqual(s["jobs"]["counts"]["phase"], "done")
+        self.assertIn(b"changed version", self.cli("brief", self.dest))
+        self.assertFalse(any(e.get("task") == "proof" and e["session"] == 2 for e in s["events"]))
+        self.cli("resume", self.dest, "--decisions", approved)
+        self.assertEqual(self.state()["status"], "done")
+
+    def test_integration_rechecks_even_completed_inputs(self):
+        c = example("catalog")
+        # Use a dedicated integration plan to stop immediately before assembly.
+        c["plans"]["merge"] = dict(c["plans"]["edition"], scope="Assemble locally")
+        c["tasks"]["packet"]["plan"] = "merge"
+        s = self.start(c, "--decisions", APP / "examples/catalog-approved.json", code=2)
+        self.assertEqual(s["jobs"]["edition"]["phase"], "done")
+        self.assertEqual(s["jobs"]["packet"]["phase"], "ready")
+        d = example("catalog-approved")
+        d["merge"] = dict(d["edition"], terms=c["plans"]["merge"], ref="local-merge")
+        d["edition"]["source"] = "withdrawn"
+        decisions = self.base / "changes.json"
+        decisions.write_text(json.dumps(d), encoding="utf-8")
+        self.cli("resume", self.dest, "--decisions", decisions, code=2)
+        self.assertEqual(self.state()["spent"], s["spent"])
+        self.assertIn(b"dependency edition", self.cli("brief", self.dest))
+        d["edition"]["source"] = "user"
+        decisions.write_text(json.dumps(d), encoding="utf-8")
+        self.cli("resume", self.dest, "--decisions", decisions)
+        s = self.state()
+        self.assertEqual(s["status"], "done")
+        s["events"][0]["decisions"]["proof"]["source"] = "notice"
+        with self.assertRaisesRegex(ValueError, "unapproved work message"):
+            verify(s)
+
+    def test_unknown_or_bypassed_plan(self):
+        c = example("catalog")
+        del c["tasks"]["packet"]["plan"]
+        with self.assertRaisesRegex(ValueError, "gated input"):
+            validate(c)
+        c["tasks"]["packet"]["plan"] = "old"
+        with self.assertRaisesRegex(ValueError, "unknown plan"):
+            validate(c)
+        with self.assertRaises(ValueError):
+            blocked(example("catalog"), {"made_up": {}})
 
     def test_cost(self):
         c = example()

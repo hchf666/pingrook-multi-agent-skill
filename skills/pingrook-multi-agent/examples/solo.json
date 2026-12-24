@@ -1,0 +1,10 @@
+{
+  "goal": "Count room tags on a three-row booking slip.",
+  "skill": "counts",
+  "input": [
+    "North",
+    "South",
+    "North"
+  ],
+  "expected": "North=2, South=1"
+}

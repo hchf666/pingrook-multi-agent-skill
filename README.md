@@ -38,6 +38,12 @@ In a Codex app with native cross-thread messaging enabled, start in one conversa
 
 > Enable a check in this chat every 30 minutes, London time. Look for an updated workshop notice. Check the booking deadline only on a new revision. Stay quiet when nothing changed. End at approval, my stop request or the fourth check. Confirm the saved schedule and next check.
 
+**Find the open question without sending reminders**
+
+> On this report, the author may consult only the verifier. Keep the normal editor review. From existing records, show who is waiting, which draft and the last verified event. Leave late decisions on the draft they refer to. Send no messages.
+
+[Follow a question across a pause](skills/pingrook-multi-agent/references/chat.md#follow-one-question). Each sender still needs permission.
+
 **Pause or resume**
 
 > Freeze this team. Collect each stop receipt and pause attached supervisor check-ins. Report missing receipts and any schedule whose state could not be verified.
@@ -73,12 +79,15 @@ The demo runs five separate local processes with deterministic rules. Each pair 
 
 ```sh
 python pingrook.py demo release --out runs/cut --pause-after 7
+python pingrook.py brief runs/cut
 python pingrook.py verify runs/cut
 python pingrook.py resume runs/cut
 python pingrook.py verify runs/cut
 ```
 
 The first command deliberately exits **2**. Run the lines separately. See the writer's open question and four stop acknowledgements. After resume, a new set of processes completes the same conversation. A missing acknowledgement leaves the run unconfirmed. Try `--pace 0.4` and Ctrl+C for a manual pause.
+
+Run `brief` again after resume to match the tester's reply with the original question. This read-only view never wakes a worker. Add `"peers": ["tester"]` to the `notes` task to restrict the author's peer contacts. Omit the list to retain role permissions or use an empty list to close peer routes. [Runtime guide](skills/pingrook-multi-agent/references/runtime.md)
 
 ## Change the team, keep the engine
 
@@ -91,9 +100,23 @@ The first command deliberately exits **2**. Run the lines separately. See the wr
 
 Start with either JSON example. Change the goal, decision rights, skills, materials and dependency graph. Set `accept_at` to let a lead close a task. Use `gateways` for formal handoffs to the root. Configure parallelism separately from team size. [Runtime and limits](skills/pingrook-multi-agent/references/runtime.md)
 
+## Does this need a team?
+
+For three room tags, run `python pingrook.py solo` for a self-check. For a card that confuses visits with visitors, [follow two contributors checking the same draft](skills/pingrook-multi-agent/references/shared-work.md). The writer spots a missing unit and the analyst catches a double count. An editor assembles the result for both to check.
+
+## A sample can end at the sample
+
+> Approve one catalog row for version 2. Stop after local review. Continue the independent inventory count. Check the editor's original conversation before starting the full packet.
+
+For expensive decisions, compare the alternatives without their labels and show what changes for the user. A confirmed decision in the responsible lead's chat stands. [Rehearse a scoped approval](skills/pingrook-multi-agent/references/approvals.md) with four local tasks. Two finish before the pause, then two more finish after approval. The fixtures simulate decisions and cannot authorize live tools.
+
 ## When a reviewer says “this feels wrong”
 
 Keep the original. Let two independent readers inspect it before they hear a proposed fix. Bring the author into the discussion, change one thing, then repeat the same check. Fix obvious errors directly. [Try a workshop notice review](skills/pingrook-multi-agent/references/feedback.md)
+
+## Did the correction reach the author?
+
+“Include the deadline and location. A table, for example.” Would a plain sentence pass? [Follow the two-hop exercise](skills/pingrook-multi-agent/references/feedback.md#follow-the-feedback) from the editor's inbox to the writer's answer, saved handoff and checked notice. Pause before the answer and restart after the note.
 
 ## Connect real agents
 

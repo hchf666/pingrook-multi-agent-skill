@@ -1,0 +1,17 @@
+{
+  "preview": {
+    "source": "user",
+    "via": "editor",
+    "ref": "fictional-card-sample",
+    "terms": {
+      "project": "visitor-summary",
+      "item": "Visitor count card",
+      "version": "1",
+      "stage": "sample",
+      "scope": "Check one card and assemble one corrected preview",
+      "effort": "At most 20 local rule calls",
+      "stop": "Stop before distribution",
+      "lead": "editor"
+    }
+  }
+}

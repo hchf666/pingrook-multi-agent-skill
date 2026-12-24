@@ -1,0 +1,129 @@
+{
+  "goal": "Prepare a local catalog for a fictional lending desk",
+  "intent": "Staff need to separate the number of items from the number of available copies.",
+  "bounds": [
+    "Use the supplied records only.",
+    "Keep the packet local. No distribution."
+  ],
+  "limits": {
+    "budget": 30,
+    "width": 2,
+    "revisions": 1,
+    "timeout": 15
+  },
+  "gateways": [
+    "editor"
+  ],
+  "team": {
+    "desk": {
+      "role": "Project owner",
+      "lead": null,
+      "skills": [],
+      "allow": [
+        "review"
+      ]
+    },
+    "editor": {
+      "role": "Catalog lead",
+      "lead": "desk",
+      "skills": [
+        "collect"
+      ],
+      "allow": [
+        "review",
+        "work",
+        "handoff"
+      ]
+    },
+    "writer": {
+      "role": "Catalog author",
+      "lead": "editor",
+      "skills": [
+        "lines"
+      ],
+      "allow": [
+        "work"
+      ]
+    },
+    "reader": {
+      "role": "Independent reader",
+      "lead": "editor",
+      "skills": [
+        "counts"
+      ],
+      "allow": [
+        "work"
+      ]
+    }
+  },
+  "plans": {
+    "proof": {
+      "project": "lending",
+      "item": "availability index",
+      "version": "2",
+      "stage": "sample",
+      "scope": "One proof row",
+      "effort": "Up to 10 minutes",
+      "stop": "Stop after local review",
+      "lead": "editor"
+    },
+    "edition": {
+      "project": "lending",
+      "item": "availability index",
+      "version": "2",
+      "stage": "production",
+      "scope": "Prepare two rows and assemble a local packet",
+      "effort": "Up to 40 minutes",
+      "stop": "Stop before distribution",
+      "lead": "editor"
+    }
+  },
+  "tasks": {
+    "proof": {
+      "owner": "writer",
+      "goal": "Draft a single row",
+      "skill": "lines",
+      "input": [
+        "Camera | 2 available"
+      ],
+      "plan": "proof",
+      "accept_at": "editor"
+    },
+    "edition": {
+      "owner": "writer",
+      "goal": "Prepare both rows",
+      "skill": "lines",
+      "input": [
+        "Camera | 2 available",
+        "Tripod | 1 available"
+      ],
+      "needs": [
+        "proof"
+      ],
+      "plan": "edition",
+      "accept_at": "editor"
+    },
+    "counts": {
+      "owner": "reader",
+      "goal": "Count the inventory independently",
+      "skill": "counts",
+      "input": [
+        "Camera",
+        "Camera",
+        "Tripod"
+      ],
+      "accept_at": "editor"
+    },
+    "packet": {
+      "owner": "editor",
+      "goal": "Assemble both sources locally",
+      "skill": "collect",
+      "input": "Availability",
+      "needs": [
+        "edition",
+        "counts"
+      ],
+      "plan": "edition"
+    }
+  }
+}

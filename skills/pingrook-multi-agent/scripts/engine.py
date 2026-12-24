@@ -4,6 +4,7 @@ import time
 from datetime import datetime, timezone
 
 from contract import chain, require, root
+from scope import blocked, latest
 
 
 def initial(config, plugin_digest):
@@ -59,6 +60,7 @@ class Engine:
         self.jobs = state["jobs"]
         self.top = root(self.c)
         self.interrupted = False
+        self.waiting = blocked(self.c, latest(state["events"]))
         self.receipts = {e["id"]: e for e in self.s["events"] if "id" in e}
         self.directory = {
             k: {
@@ -72,6 +74,7 @@ class Engine:
         }
 
     def post(self, key, sender, target, kind, body, reply_to=None, tag=""):
+        require(key not in self.waiting, "work outside the current decision")
         attempt = self.jobs[key]["attempt"] if key else 0
         mid = f"{key or '@' + str(self.s['session'])}/{attempt}/{kind}/{sender}/{target}/{tag}"
         if mid in self.receipts:
@@ -114,6 +117,8 @@ class Engine:
             ctx["incoming"] = j["pending"]["body"]
             ctx["sender"] = j["pending"]["sender"]
             return ctx
+        if "plan" in task:
+            ctx["plan_terms"] = self.c["plans"][task["plan"]]
         if j["phase"] == "review":
             ctx["submitted_by"] = j["sender"]
         ctx.update(
@@ -213,6 +218,17 @@ class Engine:
         batch = {}
         owners = {}
         progressed = False
+        pending = None
+        # Global stops take priority over scope checks, regardless of task order.
+        for key, j in self.jobs.items():
+            if j["phase"] == "done":
+                continue
+            if j["phase"] == "exhausted":
+                return f"revision cap at {key}"
+            if j["phase"] == "held" or (
+                self.tasks[key].get("hold") and key not in self.s["cleared"]
+            ):
+                return f"approval needed for {key}"
         for key, j in self.jobs.items():
             if self.interrupted:
                 return "operator pause"
@@ -220,10 +236,9 @@ class Engine:
             phase = j["phase"]
             if phase == "done":
                 continue
-            if phase == "exhausted":
-                return f"revision cap at {key}"
-            if phase == "held" or (t.get("hold") and key not in self.s["cleared"]):
-                return f"approval needed for {key}"
+            if key in self.waiting:
+                pending = pending or f"scope pending for {key}: {self.waiting[key]}"
+                continue
             if any(self.jobs[k]["phase"] != "done" for k in t.get("needs", [])):
                 continue
             if phase in ("ready", "submit", "contact"):
@@ -258,7 +273,7 @@ class Engine:
                 self.save()
             return None
         if not progressed:
-            return "budget spent" if self.s["spent"] >= self.s["budget"] else "idle"
+            return "budget spent" if self.s["spent"] >= self.s["budget"] else (pending or "idle")
         return None
 
     def run(self, pause_after, pace):

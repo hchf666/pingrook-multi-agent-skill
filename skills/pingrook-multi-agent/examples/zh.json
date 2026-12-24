@@ -12,7 +12,7 @@
     "analyst": {"role": "数据核验", "lead": "editor", "skills": ["counts"], "allow": ["work", "contact"], "facts": {"去重依据": "去重依据来自登记编号。有 1 条重复记录，保留 4 条有效记录。"}}
   },
   "tasks": {
-    "text": {"owner": "author", "goal": "说明原始提交数和样本口径", "skill": "lines", "input": ["共收到 5 条提交。"], "require": ["去重依据"], "accept_at": "editor"},
+    "text": {"owner": "author", "goal": "说明原始提交数和样本口径", "skill": "lines", "input": ["共收到 5 条提交。"], "require": ["去重依据"], "accept_at": "editor", "peers": ["analyst"]},
     "table": {"owner": "analyst", "goal": "统计核验结果", "skill": "counts", "input": ["有效", "有效", "重复", "有效", "有效"], "require": ["有效=4", "重复=1"], "accept_at": "editor"},
     "report": {"owner": "editor", "goal": "将核验结果与说明一起交给负责人", "skill": "collect", "input": "调研简报 · 样本说明", "needs": ["text", "table"], "require": ["去重依据", "有效=4"]}
   }

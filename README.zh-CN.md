@@ -34,6 +34,12 @@
 
 > 沿用现有对话。编辑把第二稿退给原作者，只复核报名截止日期。作者直接找核验员确认原始依据，再交回编辑复验。其他内容保留。不要另开对话。
 
+### 看看谁在等谁，先别催
+
+> 报名通知这件事，作者只找核验员求证，交稿照常找编辑。只用已有记录告诉我，哪一稿在等谁，最后能核实的是哪句话。别发消息。第一稿的回复如果迟到了，留在第一稿，第二稿要另外验。
+
+[看一个暂停前后的例子](skills/pingrook-multi-agent/references/chat.md#follow-one-question) · 项目授权仍按发件窗口分别确认。
+
 ### 开启主管定时检查，可选
 
 **默认关闭。** 安装、建队、普通发信和“继续做”都不会打开定时。只想让某一位主管定时醒来时，在那位主管的原对话发下面这一句。主对话本身负责检查时就直接在主对话发。
@@ -86,12 +92,15 @@ DONE  3/3 accepted  16/32 calls
 
 ```sh
 python pingrook.py demo release --pause-after 7 --out runs/cut
+python pingrook.py brief runs/cut
 python pingrook.py verify runs/cut
 python pingrook.py resume runs/cut
 python pingrook.py verify runs/cut
 ```
 
 暂停时先冻结新工作，指令逐级下发，4 名下级逐一回执。恢复后会换进程号，原问题 ID 保留，测试员接着回答。缺少回执会显示未确认。也可以加 `--pace 0.4`，在终端按 Ctrl+C。
+
+运行 `brief` 时，第二稿作者正在等测试员回答。还能看到本轮 4 份停机回执。恢复后再运行同一条 `brief`，对照问题和答复编号。这个命令只读取记录，不唤醒团队。想限制某件任务能问谁，给它加 `"peers": ["tester"]`。省略时沿用原角色权限，空列表关闭横向联系。[配置说明](skills/pingrook-multi-agent/references/runtime.md)
 
 ## 换成你的项目
 
@@ -102,9 +111,27 @@ python pingrook.py verify runs/cut
 
 换个场景用 `python pingrook.py demo study`。同一套程序会计算 4 条阅读记录的均值 41 秒，再由原作者补上便利抽样的限制。详见[运行说明](skills/pingrook-multi-agent/references/runtime.md)。
 
+## 三次到访，怎么只来了两个人？
+
+统计卡左边只写了“3”，右边说“来了 3 人”。撰稿人让核数人补上单位，核数人发现有人来过两次，把文案退回。两人最后查的是编辑合成的同一版。[看双方怎么直接退回和复查](skills/pingrook-multi-agent/references/shared-work.md)。
+
+如果只是数三个房间标签，`python pingrook.py solo` 就能一个人做完并自检，不创建其他成员。
+
+## 只批了样稿，其他人还可以干什么？
+
+> 只批借用目录第 2 版的一行样稿，最多十分钟，编辑看过就停。独立盘点照常做。正式稿若已在编辑对话里得到我明确批准，核对原决定后按那个范围继续。
+
+遇到投入大、容易牵动多组返工的选择，先把方案名遮住，看看实际结果差在哪，用户能改哪一步、要投入多少。接班、转派和合稿前都按最新决定核对。[离线试一次](skills/pingrook-multi-agent/references/approvals.md)，先完成样稿和盘点两项，收到模拟的正式稿批准后再完成剩下两项。演练文件没有实际授权效力。
+
 ## 只说“读起来不对劲”，团队怎么改
 
 保留原稿与认可的部分，先让两位不同视角的同事各自看同一份材料。等他们独立指出问题，再让原作者直接交流。主管说明取舍，先改一处，用同一条件复查。明确的笔误直接修。[查看活动通知的例子](skills/pingrook-multi-agent/references/feedback.md)
+
+## 主管说转达了，写稿的人怎么理解？
+
+> 把截止时间和地点写清楚，比如可以做张表。请只转给受影响的作者，看看他会不会把“做张表”当成硬要求。重启后读回他的交接记录，再检查实际成稿。
+
+[跟着两级交接演练走一遍](skills/pingrook-multi-agent/references/feedback.md#follow-the-feedback)。第一次停在送达但没回答，第二次停在交接已保存但还没验稿。恢复后，一句话也能通过，漏了地点就过不了。
 
 ## 怎么让真实智能体参与
 

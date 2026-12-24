@@ -57,6 +57,8 @@ def plan(ctx):
     notes = []
     for term in ctx["missing"]:
         for name, card in ctx["directory"].items():
+            if name not in ctx["task"].get("peers", ctx["directory"]):
+                continue
             if name != ctx["me"] and term in card["topics"] and "contact" in card["allow"]:
                 notes.append(
                     {
@@ -120,8 +122,9 @@ class Actions:
                         result += "\n" + item["reply"]
             return string(result, 16000)
         if op == "plan":
+            peers = tuple(ctx["task"]["peers"]) if "peers" in ctx["task"] else None
             notes = getattr(self.plugin, "plan", plan)(ctx)
-            return check_notes(notes, ctx["directory"], self.me)
+            return check_notes(notes, ctx["directory"], self.me, peers)
         if op == "answer":
             require("contact" in permissions, "reply denied")
             return string(getattr(self.plugin, "answer", answer)(ctx))

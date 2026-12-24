@@ -67,6 +67,22 @@ class Release(unittest.TestCase):
                     if "-skill-" in zipfile.name:
                         self.assertIn("pingrook-multi-agent/references/timers.md", names)
                         self.assertIn("pingrook-multi-agent/scripts/wake.py", names)
+                        self.assertIn("pingrook-multi-agent/scripts/brief.py", names)
+                        for name in (
+                            "references/approvals.md",
+                            "scripts/scope.py",
+                            "examples/card.py",
+                            "examples/card.json",
+                            "examples/card-approved.json",
+                            "examples/solo.json",
+                            "references/shared-work.md",
+                            "examples/relay.py",
+                            "examples/relay.json",
+                            "examples/catalog.json",
+                            "examples/sample-only.json",
+                            "examples/catalog-approved.json",
+                        ):
+                            self.assertIn("pingrook-multi-agent/" + name, names)
                         self.assertIn("pingrook-multi-agent/references/feedback.md", names)
                         z.extractall(dest / "copy")
             script = dest / "copy" / "pingrook-multi-agent"
