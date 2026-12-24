@@ -2,6 +2,20 @@
 
 Keep day-to-day changes under Unreleased. Choose one version for the combined changes when preparing a public release.
 
+## Unreleased
+
+## 0.4.0
+
+### Build your team in chat
+
+- Describe the outcome in the lead conversation. Review the proposed team, active limit, responsibilities, optional features and stopping point. Revise the plan in your own words. The lead waits for explicit approval of the latest version. The table stays in chat.
+- Give each new or temporary member a focused first assignment with the required skills, optional references, independent result, reviewer and stop point. Protect blind reviews from prior answers.
+- Keep returned drafts in history. The local report shows a pending revision until its author submits it. A delivery receipt, a read signal and an approval each need their own evidence.
+- Set optional reporting-group limits, require specific accepted input revisions and defer secondary work when capacity is tight. Verification checks the actual actor for each calculation.
+- Added guidance on independent proposals, changed assignments, trials, quality checks and succession. Optional helpers cover launch review, quality checks and a single-host handover register.
+
+**Extension authors:** On a new attempt, `draft` starts empty. Read the previous submission and decision from `history`. See the [extension guide](docs/extensions.md).
+
 ## 0.3.0
 
 - See who is waiting with the read-only `brief` command and linked HTML report. Optional `peers` lists restrict contacts per task.

@@ -71,6 +71,10 @@ class Release(unittest.TestCase):
                         for name in (
                             "references/approvals.md",
                             "scripts/scope.py",
+                            "references/operations.md",
+                            "scripts/handover.py",
+                            "scripts/launch.py",
+                            "scripts/quality.py",
                             "examples/card.py",
                             "examples/card.json",
                             "examples/card-approved.json",

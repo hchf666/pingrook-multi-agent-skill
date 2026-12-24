@@ -17,7 +17,8 @@ PUBLIC = """
 pingrook.py pyproject.toml
 docs/chat.png docs/chat-zh.png docs/flight.png docs/github.json docs/extensions.md docs/install.md docs/notes.md
 extensions/bridge.py extensions/reader.py extensions/field.json
-tests/test_system.py tests/test_release.py tests/test_wake.py tools/discovery.py tools/package.py
+tests/test_system.py tests/test_release.py tests/test_wake.py tests/test_operations.py
+tools/discovery.py tools/package.py
 """.split()
 
 

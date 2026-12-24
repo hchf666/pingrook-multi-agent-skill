@@ -1,7 +1,13 @@
 """Read-only handover from the current checkpoint. Never wakes a participant."""
 
 from contract import root
-from scope import blocked, latest, mismatch
+from scope import accepted_versions, blocked, latest, mismatch
+
+
+def awaiting_submission(job, owner):
+    return job["phase"] in ("ready", "plan", "contact", "answer", "work") or (
+        job["phase"] == "submit" and job["sender"] == owner
+    )
 
 
 def brief(s):
@@ -12,7 +18,7 @@ def brief(s):
     ids = {e["id"]: e["seq"] for e in s["events"] if "id" in e}
     current = [e for e in s["events"] if e["session"] == s["session"]]
     decisions = latest(current)
-    waiting = blocked(c, decisions)
+    waiting = blocked(c, decisions, accepted_versions(s["jobs"]))
 
     if any(e["kind"] == "freeze" for e in current):
         expected = set(team) - {root(c)}
@@ -46,6 +52,8 @@ def brief(s):
         prefix = f"{key} v{j['attempt']} · "
         if phase == "done":
             continue
+        if j["attempt"] > 1 and awaiting_submission(j, task["owner"]):
+            prefix += "新版待交 · " if zh else "Awaiting submission · "
         ref = ids.get(j.get("reference"))
         if phase == "held" or (task.get("hold") and key not in s["cleared"]):
             yield (prefix + ("等待批准" if zh else "Approval required"), None, ref)
@@ -61,7 +69,11 @@ def brief(s):
         elif phase == "review":
             yield (prefix + ("待复核 " if zh else "Review by "), j["reviewer"], ref)
         elif phase == "submit":
-            yield (prefix + ("待交稿 " if zh else "Submit by "), j["sender"], ref)
+            if j["sender"] == task["owner"]:
+                action = "待交稿 " if zh else "Submit by "
+            else:
+                action = "待上交 " if zh else "Handoff by "
+            yield (prefix + action, j["sender"], ref)
         else:
             deps = [k for k in task.get("needs", []) if s["jobs"][k]["phase"] != "done"]
             if deps:
@@ -73,6 +85,8 @@ def brief(s):
                 yield (prefix + action + " ", task["owner"], ids.get(j.get("assignment")))
 
     for mid, answer in replies.items():
+        if answer["attempt"] != s["jobs"][answer["task"]]["attempt"]:
+            continue
         src = ids[mid]
         label = f"{answer['task']} v{answer['attempt']} · #{src}"
         yield (label + (" 已答 " if zh else " answered by "), answer["sender"], answer["seq"])

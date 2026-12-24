@@ -17,7 +17,7 @@ A trusted Python file is loaded in each actor process only when named on the com
 | --- | --- |
 | plan | Array of zero to eight contacts, e.g. `[{"kind":"ask","to":"method","text":"What would falsify this?"}]` |
 | answer | One short text reply, up to 4,000 characters |
-| work | A draft string up to 12,000 characters. Include relevant replies yourself. |
+| work | A draft string up to 12,000 characters. Include relevant replies yourself. On a new attempt `draft` starts empty. Use `history` for the previous submission and decision. |
 | review | `{"decision":"revise","reason":"Show extremes","change":"Include the range."}` or `accept` or `hold` with a reason. A change is optional and only allowed with revise. |
 
 The command receives `{"op": "...", "context": {...}}`. Common fields are `me`, `profile`, `project`, `directory`, `task_id`, `attempt`. Replies add only `sender` and `incoming`. Other operations add `task`, `brief`, `feedback`, `missing`, `draft`, `discussion`, `history`, and `dependencies`. Reviews include `submitted_by`. The directory contains roles, permissions, skills and topic names. Only the current profile contains its own answers. Each revision retains its task ID and increments the attempt. A change updates the brief inside the original agreement. Missing mandatory text blocks acceptance even if a plugin votes yes.

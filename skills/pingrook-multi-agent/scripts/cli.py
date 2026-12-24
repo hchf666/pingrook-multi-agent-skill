@@ -15,12 +15,12 @@ from actions import BUILTIN
 from audit import describe, report, summary, verify
 from brief import text_brief
 from contract import fields, read, require, string, validate
-from engine import Engine, initial, record
+from engine import Engine, clear_returned_draft, initial, record
 from peers import Pool
 from scope import validate_snapshot
 
 HOME = Path(__file__).resolve().parents[1]
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 SKILL_FILES = (
     "SKILL.md",
     "LICENSE",
@@ -36,6 +36,7 @@ SKILL_FILES = (
     "examples/card.py",
     "examples/solo.json",
     "references/shared-work.md",
+    "references/operations.md",
     "examples/sample-only.json",
     "examples/catalog-approved.json",
     "references/approvals.md",
@@ -50,6 +51,9 @@ SKILL_FILES = (
     "scripts/cli.py",
     "scripts/contract.py",
     "scripts/engine.py",
+    "scripts/handover.py",
+    "scripts/launch.py",
+    "scripts/quality.py",
     "scripts/peers.py",
     "scripts/scope.py",
     "scripts/wake.py",
@@ -152,6 +156,8 @@ def execute(args):
                     s["cleared"].append(k)
                 else:
                     raise ValueError("no such hold")
+            for job in s["jobs"].values():
+                clear_returned_draft(job)
         s["session"] += 1
         s.update(status="running", reason="")
         cursor = len(s["events"])

@@ -3,8 +3,8 @@
 import time
 from datetime import datetime, timezone
 
-from contract import chain, require, root
-from scope import blocked, latest
+from contract import chain, fits_batch, require, root
+from scope import accepted_versions, blocked, latest
 
 
 def initial(config, plugin_digest):
@@ -37,6 +37,14 @@ def initial(config, plugin_digest):
     }
 
 
+def clear_returned_draft(job):
+    """Keep the previous submission in history, including on older checkpoints."""
+    if job["attempt"] > 1 and job["phase"] in ("plan", "contact", "answer", "work"):
+        job["draft"] = ""
+        for field in ("reference", "sender", "reviewer"):
+            job.pop(field, None)
+
+
 def record(state, kind, **fields):
     data = {
         "seq": len(state["events"]) + 1,
@@ -60,7 +68,8 @@ class Engine:
         self.jobs = state["jobs"]
         self.top = root(self.c)
         self.interrupted = False
-        self.waiting = blocked(self.c, latest(state["events"]))
+        self.decisions = latest(state["events"])
+        self.waiting = blocked(self.c, self.decisions, accepted_versions(self.jobs))
         self.receipts = {e["id"]: e for e in self.s["events"] if "id" in e}
         self.directory = {
             k: {
@@ -197,6 +206,7 @@ class Engine:
             if action == "accept":
                 if reviewer == task.get("accept_at", self.top):
                     j["phase"] = "done"
+                    self.waiting = blocked(self.c, self.decisions, accepted_versions(self.jobs))
                 else:
                     j.update(phase="submit", sender=reviewer, reference=event["id"])
             elif action == "hold":
@@ -211,6 +221,7 @@ class Engine:
                     brief=verdict.get("change", j["brief"]),
                     assignment=event["id"],
                 )
+                clear_returned_draft(j)
         else:
             raise RuntimeError("invalid computation")
 
@@ -229,6 +240,10 @@ class Engine:
                 self.tasks[key].get("hold") and key not in self.s["cleared"]
             ):
                 return f"approval needed for {key}"
+        required_open = any(
+            j["phase"] != "done" and not self.tasks[k].get("optional") and k not in self.waiting
+            for k, j in self.jobs.items()
+        )
         for key, j in self.jobs.items():
             if self.interrupted:
                 return "operator pause"
@@ -241,6 +256,16 @@ class Engine:
                 continue
             if any(self.jobs[k]["phase"] != "done" for k in t.get("needs", [])):
                 continue
+            if t.get("optional"):
+                if required_open:
+                    continue
+                if phase == "ready":
+                    # Even an immediate pass costs a plan, the work and one call per review.
+                    final = t.get("accept_at", self.top)
+                    minimum = 2 + list(chain(self.c, t["owner"])).index(final)
+                    if self.s["budget"] - self.s["spent"] < minimum:
+                        pending = pending or f"deferred optional task {key}"
+                        continue
             if phase in ("ready", "submit", "contact"):
                 self.advance(key)
                 progressed = True
@@ -252,7 +277,7 @@ class Engine:
                 who = j["reviewer"]
             else:
                 who = t["owner"]
-            if who in batch or len(batch) >= self.c["limits"]["width"]:
+            if who in batch or not fits_batch(self.c, [*batch, who]):
                 continue
             if self.s["spent"] + len(batch) >= self.s["budget"]:
                 continue

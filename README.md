@@ -22,7 +22,13 @@ In a Codex app with native cross-thread messaging enabled, start in one conversa
 
 ## Prompts for the lead conversation
 
-**Start a visible team.** Adapt the roles and the deliverable to your project.
+> Use $pingrook-multi-agent. Turn two pages of field notes into a brief for colleagues. Have the numbers independently checked. Stop before sharing.
+
+**Review the [first-use table](skills/pingrook-multi-agent/references/chat.md#first-use) in this chat.** The lead asks for your goal if needed, recommends a team and explains why. Review the deliverable, staff count, active limit, responsibilities, optional features, budget or stop point and open decisions. Two staff plus the lead means three people, even if only one works at a time.
+
+Try “Keep both contributors reporting directly to you. At most two active. Only enable review summaries.” The lead revises the table and waits for explicit approval of the latest version. Nothing to fill in or save. Reuse confirmed project preferences. Members skip setup. Creation and sender permissions remain separate.
+
+**Specify your own team.** Adapt the roles and the deliverable to your project.
 
 > Use $pingrook-multi-agent. Coordinate in this conversation. Create three visible chats in the current project for an editor, an author and a fact checker. Have each load the skill and identify a working tool. Draft a workshop notice. Let the author ask the fact checker directly and the editor decide on wording. I authorize this chat to send project assignments, handoffs and stop messages to those three. Each other sender must request its own permission. Show me the conversation index. Do not publish.
 
@@ -117,6 +123,10 @@ Keep the original. Let two independent readers inspect it before they hear a pro
 ## Did the correction reach the author?
 
 “Include the deadline and location. A table, for example.” Would a plain sentence pass? [Follow the two-hop exercise](skills/pingrook-multi-agent/references/feedback.md#follow-the-feedback) from the editor's inbox to the writer's answer, saved handoff and checked notice. Pause before the answer and restart after the note.
+
+## When staffing or responsibility changes
+
+[Check capacity and handover](skills/pingrook-multi-agent/references/operations.md) before adding people or changing leads. The offline runner supports group caps, required input drafts and secondary work. The optional host helpers test evidence and coordinate one current term on a single machine. They never create chats or send notifications.
 
 ## Connect real agents
 

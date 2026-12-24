@@ -33,21 +33,29 @@ def mismatch(plan, entry, *, owner):
     return ""
 
 
-def blocked(c, snapshot):
+def accepted_versions(jobs):
+    return {k: j["attempt"] for k, j in jobs.items() if j["phase"] == "done"}
+
+
+def blocked(c, snapshot, versions=None):
     """Only affected plans and their consumers wait, even across a session boundary."""
     validate_snapshot(c, snapshot)
-    if not c.get("plans"):
-        return {}
+    versions = versions or {}
     owner = root(c)
     reasons = {
         name: mismatch(plan, snapshot.get(name), owner=owner)
-        for name, plan in c["plans"].items()
+        for name, plan in c.get("plans", {}).items()
     }
     waiting = {}
     for key, task in c["tasks"].items():
         name = task.get("plan")
         if name and reasons[name]:
             waiting[key] = f"{name} / {reasons[name]}"
+            continue
+        for dep, expected in task.get("pins", {}).items():
+            if dep in versions and versions[dep] != expected:
+                waiting[key] = f"{dep} needs v{expected}, accepted v{versions[dep]}"
+                break
     while True:
         changed = False
         for key, task in c["tasks"].items():

@@ -64,6 +64,21 @@ def chain(config, member):
         member = config["team"][member]["lead"]
 
 
+def fits_batch(c, workers):
+    """Charge each actual caller to every capped group in its reporting chain."""
+    if len(workers) > c["limits"]["width"]:
+        return False
+    remaining = c["limits"].get("groups", {}).copy()
+    for who in workers:
+        require(who in c["team"], "unknown batch worker")
+        for member in chain(c, who):
+            if member in remaining:
+                remaining[member] -= 1
+                if remaining[member] < 0:
+                    return False
+    return True
+
+
 def check_notes(notes, team, owner, peers=None):
     require(type(notes) is list and len(notes) <= 8, "up to eight contacts per plan")
     for note in notes:
@@ -96,7 +111,7 @@ def validate(c):
     string(c["intent"])
     require(strings(c["bounds"]), "record at least one boundary")
     lim = c["limits"]
-    fields(lim, ["budget", "revisions", "timeout", "width"])
+    fields(lim, ["budget", "revisions", "timeout", "width"], ["groups"])
     for k, low, high in [
         ("budget", 1, 1000000),
         ("revisions", 0, 20),
@@ -106,6 +121,10 @@ def validate(c):
         require(type(lim[k]) is int and low <= lim[k] <= high, f"invalid limit {k}")
     team = c["team"]
     names(team, 32)
+    caps = lim.get("groups", {})
+    require(type(caps) is dict and caps.keys() <= team.keys(), "unknown group")
+    for cap in caps.values():
+        require(type(cap) is int and 1 <= cap <= lim["width"], "invalid group width")
     for i, m in team.items():
         fields(m, ["role", "lead", "skills", "allow"], ["facts"])
         string(m["role"])
@@ -141,7 +160,7 @@ def validate(c):
         fields(
             t,
             ["goal", "owner", "skill", "input"],
-            ["needs", "require", "consult", "hold", "accept_at", "peers", "plan"],
+            ["needs", "require", "consult", "hold", "accept_at", "peers", "plan", "pins", "optional"],
         )
         if "plan" in t:
             require(string(t["plan"]) in plans, f"unknown plan for {k}")
@@ -149,6 +168,11 @@ def validate(c):
         string(t["skill"])
         require(type(t.get("hold", False)) is bool, f"bad hold flag for {k}")
         require(set(strings(t.get("needs", []))) <= tasks.keys(), f"unknown dependency of {k}")
+        require(type(t.get("optional", False)) is bool, "invalid optional flag")
+        pins = t.get("pins", {})
+        require(type(pins) is dict and pins.keys() <= set(t.get("needs", [])), "pin must be a dependency")
+        for version in pins.values():
+            require(type(version) is int and version >= 1, "expected a positive draft number")
         strings(t.get("require", []))
         i = t["owner"]
         require(i in team and i != top, f"{k} needs a non-root owner and independent review")
@@ -171,6 +195,11 @@ def validate(c):
         check_notes(t.get("consult", []), team, i, t.get("peers"))
         require(len(json.dumps(t["input"], allow_nan=False)) < 250000, "input too large")
     for key, task in tasks.items():
+        if not task.get("optional"):
+            require(
+                not any(tasks[dep].get("optional") for dep in task.get("needs", [])),
+                "a required input cannot be optional",
+            )
         if any("plan" in tasks[dep] for dep in task.get("needs", [])):
             require("plan" in task, f"{key} must identify the scope for using a gated input")
     done = set()

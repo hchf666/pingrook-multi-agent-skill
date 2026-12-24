@@ -47,6 +47,13 @@ python pingrook.py verify runs/relay
 
 试着把配置副本里作者的 `acceptable_layouts` 改成 `table`，换个新输出目录跑第一行并去掉 `--pause-after 3`。此时消息送到了，作者也答了，但错误地只接受表格。主管会指出偏差，流程停在记录经验之前。另一个反例是只保留 `notice.input` 里第一条缺地点的候选稿。前面的记录通过，实际稿件仍会被拦下。这里用固定格式和独立本地进程模拟决策，结果只覆盖本次演练，程序不会写入宿主记忆。
 
+## Two limits on review evidence
+
+- For a first-use test, check prior exposure before revealing the intended answer. A reader already told where to book can still check the instructions independently. Label that result as informed. Acting the part of a newcomer supplies no evidence of a real newcomer's experience.
+- On a changed request, compare the previous submission to the assignment actually delivered. Record original errors separately from additions. If the author delivered the requested totals and the user later asks for a regional breakdown, retain correct totals and recheck the new breakdown and its consumers. If the original assignment is unknown, leave the earlier verdict open. Current approval still controls the next step.
+
+初次体验要先核实是否看过答案。已知情者仍可独立复核，不能把模拟初见写成真实体验。改题后，先按作者实际收到的要求判断原交件，再按新要求补查受影响部分。原题有错照实记，原题不明就保留待核。
+
 ## Review sequence
 
 1. **Preserve the original.** Keep a version or reference and the elements the user wants to retain. Capture exact feedback privately. Separate observations, assumptions and unknowns.

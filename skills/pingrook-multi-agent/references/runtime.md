@@ -8,6 +8,8 @@ Run `python pingrook.py solo` for a local count or `python pingrook.py solo FILE
 
 ## Project file
 
+This is an independent offline rehearsal format. [Live setup](chat.md#first-use) stays entirely in the conversation. Never export it into a run configuration.
+
 Edit [release](../examples/release.json) or [study](../examples/study.json). Files are UTF-8 JSON. Duplicate keys, unknown properties and cycles are rejected. Actor and task IDs start with a lowercase ASCII letter, then at most 31 lowercase letters, digits, underscores or hyphens. Descriptive text can use any language.
 
 | Field | Meaning |
@@ -19,6 +21,8 @@ Edit [release](../examples/release.json) or [study](../examples/study.json). Fil
 | `gateways` | Direct reports who may formally deliver to the root. An author needs work permission to submit to the direct lead. Leads forwarding others' work also need handoff permission. |
 | `tasks` | 1–100 jobs. Each has a non-root `owner`, `goal`, `skill`, and JSON `input`. Optional `accept_at` names an ancestor who closes the task. Default is the root. |
 | `needs`, `require` | Optional lists of prerequisite task IDs and case-sensitive substrings. Only accepted prerequisite outputs enter the next job. A text check cannot verify truth. |
+| `pins` | Optional map from a direct dependency in `needs` to its required accepted draft number, starting at 1. A mismatch holds that consumer and its downstream work. |
+| `optional` | Set true to defer a secondary task behind unblocked required work. A required task cannot depend on optional work. |
 | `consult` | Optional ordered list of up to eight messages with `to`, `kind`, `text` and optional `topic`. An ask, challenge or proposal can get one answer. An FYI gets none. Use `ask`, `challenge`, `propose`, `fyi`. |
 | `peers` | Optional peer IDs the author can contact, including FYIs. Omit to retain role permissions. Use `[]` to close all peer routes on this task. No self, unknown or repeated IDs. |
 | `hold` | Optional true pauses the run before starting this job. The operator may resume with `--clear TASK` after authorization. |
@@ -29,6 +33,16 @@ The tree and dependency graph are independent. An expert may answer outside thei
 Set `"peers": ["tester"]` on the release task `notes`. Only that tester is eligible for the author's direct follow-up. A peer may reply to one open question once if their role permits. Assignments, reviews, handoffs and stop receipts use separate routes. Automated planning skips excluded sources. A disallowed explicit message fails validation. This does not sandbox plugins or hide the public roster.
 
 在任务上设 `"peers": ["analyst"]`，作者只能向核验员发起本任务的横向联系。省略时沿用角色权限，空列表关闭横向联系。退修、正式交稿和停机照常。这个配置不代替真实宿主中的发信许可。
+
+### Capacity and input revisions
+
+Set `"groups": {"editor": 1}` inside `limits` to cap that member and their entire reporting subtree at one simultaneous calculation. An answering peer or reviewer counts against their own groups. Nested caps all apply, from 1 to `width`. These limits cover one run. All member processes still start. Cross-run capacity belongs to the host.
+
+In a copy of [release.json](../examples/release.json), put `"pins": {"notes": 1}` on `brief`. The accepted notes reach draft 2, so assembly waits while checks finish. Run `brief RUN` to see both versions. For a separate rehearsal use a fresh configuration with the approved draft 2. Never edit an existing checkpoint to bypass a pin. Pins refer to task drafts, separate from the proposal version and [user scope](approvals.md).
+
+For a secondary task use `"optional": true`. The runner defers it if the remaining calls cannot cover even planning, execution and a first review at each level. Contacts, retries or other work can still cost more. Deferred work stays open and the run pauses with receipts. It is never marked accepted or silently removed. Global holds and stop orders take precedence.
+
+组内并发按实际执行者归属计算，含组长和下级，嵌套限制同时生效。用 `pins` 指定前置稿次，和用户批准的方案版本分开检查。用 `optional` 标次要任务，额度不足时保留待办。跨项目配额、用人和接班见[操作卡](operations.md)。
 
 ### Scoped decisions
 
@@ -60,7 +74,9 @@ Run directories include an atomic `state.json`, a kernel lock on `.lock` and a s
 
 Use `brief RUN` for a read-only, consistency-checked snapshot. It neither starts workers nor consumes calls. During a pause it counts only this session's stop receipts. After resume, an answered question links the original event to one reply. A decision tied to a superseded submission, a second reply or an altered handoff fails verification. The snapshot cannot prove an external participant is still online.
 
-用 `brief RUN` 看谁在等谁。暂停中只数本轮停机回执，恢复后按原问题编号查答复。点击 `review.html` 顶部的人名和编号，分别看对话和记录。它只读上次保存的状态，不发催办，不替你确认外部动作。
+The report displays a submitted version only with its own author receipt. Pending revisions have history links but no current body. A supervisor forwarding a received version keeps that version visible. At the revision cap the last rejected submission goes to history and the counter stops. Worker receipts record delivery. They cannot establish a human read or approval.
+
+用 `brief RUN` 看谁在等谁。暂停中只数本轮停机回执，恢复后按原问题编号查答复。点击 `review.html` 顶部的人名和编号，分别看对话和记录。退修后，旧稿可从“历史稿”点开。新版收到自己的交稿回执才显示正文。它只读上次保存的状态，不发催办，不替你确认外部动作。
 
 | Exit | Interpretation and next step |
 | --- | --- |

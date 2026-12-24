@@ -14,7 +14,7 @@ APP = ROOT / "skills" / "pingrook-multi-agent"
 sys.path.insert(0, str(APP / "scripts"))
 
 from actions import load_adapter  # noqa: E402
-from audit import verify  # noqa: E402
+from audit import report, verify  # noqa: E402
 from cli import lock  # noqa: E402
 from contract import validate  # noqa: E402
 from scope import blocked  # noqa: E402
@@ -213,6 +213,94 @@ class System(unittest.TestCase):
         self.assertNotIn(b"awaits", result)
         self.assertNotIn(b"Stop receipts", result)
         self.assertEqual(result.count(f"#{q['seq']} answered by tester".encode()), 1)
+
+    def delivery_card(self, html=None):
+        page = html or (self.dest / "review.html").read_text(encoding="utf-8")
+        return page.split("<h2>Deliverables</h2>", 1)[-1].split("<h2>交付结果</h2>")[-1].split(
+            "</section>", 1
+        )[0]
+
+    def test_revision_requires_its_own_receipt(self):
+        c = example()
+        c["tasks"] = {"notes": c["tasks"]["notes"]}
+        s = self.start(c, "--pause-after", "5", code=2)
+        job = s["jobs"]["notes"]
+        self.assertEqual((job["attempt"], job["phase"]), (2, "plan"))
+        first = next(e for e in s["events"] if e["kind"] == "submit")
+        self.assertEqual(job["history"][0]["draft"], first["body"])
+        card = self.delivery_card()
+        self.assertNotIn(first["body"], card)
+        self.assertIn(f"href='#e{first['seq']}'>v1</a>", card)
+        self.assertIn("Awaiting submission", card)
+        self.assertIn(b"notes v2", self.cli("brief", self.dest))
+        self.assertEqual(job["draft"], "")
+        self.assertTrue({"reference", "reviewer", "sender"}.isdisjoint(job))
+
+        # Work has finished, but the author's process has not sent its draft.
+        self.cli("resume", self.dest, "--pause-after", "4", code=2)
+        job = self.state()["jobs"]["notes"]
+        self.assertEqual((job["phase"], job["sender"]), ("submit", "writer"))
+        self.assertIn("Rollback", job["draft"])
+        self.assertNotIn("<pre>", self.delivery_card())
+        self.assertIn("Awaiting submission", self.delivery_card())
+
+        # First delivery, supervisor handoff and final acceptance use the same v2.
+        for phase in ("review", "submit"):
+            self.cli("resume", self.dest, "--pause-after", "1", code=2)
+            self.assertEqual(self.state()["jobs"]["notes"]["phase"], phase)
+            self.assertIn("Rollback", self.delivery_card())
+            self.assertNotIn("Awaiting submission", self.delivery_card())
+        self.cli("resume", self.dest)
+        final = self.state()
+        self.assertEqual(final["status"], "done")
+        self.assertEqual([e["attempt"] for e in final["events"] if e["kind"] == "submit"], [1, 2])
+        self.assertIn("Rollback", self.delivery_card())
+        # Even a populated checkpoint cannot supply a missing or mismatched receipt.
+        final["jobs"]["notes"]["draft"] = first["body"]
+        card = self.delivery_card(report(final))
+        self.assertIn("Check submission receipt", card)
+        self.assertNotIn("<pre>", card)
+        with self.assertRaisesRegex(ValueError, "unmatched output"):
+            verify(final)
+
+    def test_old_checkpoint_draft_is_only_history(self):
+        c = example()
+        c["locale"] = "zh"
+        c["tasks"] = {"notes": c["tasks"]["notes"]}
+        c["tasks"]["notes"]["input"] = ["<draft&1>"]
+        s = self.start(c, "--pause-after", "7", code=2)
+        j = s["jobs"]["notes"]
+        first = next(e for e in s["events"] if e["kind"] == "submit")
+        j.update(draft=first["body"], sender="writer", reviewer="editor", reference=first["id"])
+        saved = self.dest / "state.json"
+        saved.write_text(json.dumps(s), encoding="utf-8")
+        before = saved.read_bytes()
+        self.cli("brief", self.dest)
+        self.assertEqual(saved.read_bytes(), before)
+        html = report(s)
+        self.assertIn("新版待交", self.delivery_card(html))
+        self.assertNotIn("&lt;draft", self.delivery_card(html))
+        self.assertIn("&lt;draft&amp;1&gt;", html.split("id='trace'>")[1])
+        self.cli("resume", self.dest, "--pause-after", "1", code=2)
+        revised = self.state()["jobs"]["notes"]
+        self.assertEqual((revised["phase"], revised["draft"]), ("work", ""))
+        self.assertEqual(revised["history"], j["history"])
+        self.assertNotIn("reference", revised)
+        self.cli("resume", self.dest)
+        self.assertIn("Rollback", self.delivery_card())
+
+    def test_exhausted_revision_has_history_and_no_phantom_next_version(self):
+        c = example()
+        c["tasks"] = {"notes": c["tasks"]["notes"]}
+        c["tasks"]["notes"]["peers"] = []
+        s = self.start(c, code=2)
+        self.assertEqual(s["jobs"]["notes"]["phase"], "exhausted")
+        card = self.delivery_card()
+        for i in range(1, 4):
+            self.assertIn(f">v{i}</a>", card)
+        self.assertNotIn("v4", card)
+        self.assertNotIn("<pre>", card)
+        self.assertIn("Revision cap", card)
 
     def test_stale_verdict_and_duplicate_reply(self):
         s = self.start(example())
@@ -538,6 +626,74 @@ class System(unittest.TestCase):
         with self.assertRaises(ValueError):
             blocked(example("catalog"), {"made_up": {}})
 
+    def test_group_limit_keeps_other_teams_moving(self):
+        c = example()
+        c["limits"].update(width=3, groups={"editor": 1})
+        c["team"]["other"] = copy.deepcopy(c["team"]["writer"])
+        c["tasks"]["extra"] = dict(c["tasks"]["notes"], owner="other", require=[])
+        s = self.start(c)
+        batches = [e["calls"] for e in s["events"] if e["kind"] == "batch"]
+        self.assertTrue(any("writer" in b and "tester" in b for b in batches))
+        self.assertTrue(any("other" in b for b in batches))
+        self.assertTrue(all(len({"editor", "writer", "other"}.intersection(b)) <= 1 for b in batches))
+        self.assertEqual(s["status"], "done")
+        bad = copy.deepcopy(s)
+        calls = next(e["calls"] for e in bad["events"] if "writer" in e.get("calls", {}))
+        calls["other"] = calls.pop("tester")
+        with self.assertRaisesRegex(ValueError, "invalid batch"):
+            verify(bad)
+        calls["ops"] = calls.pop("other")
+        with self.assertRaisesRegex(ValueError, "wrong batch worker"):
+            verify(bad)
+
+    def test_draft_pin_only_blocks_its_consumers_after_revision(self):
+        c = example()
+        c["tasks"]["brief"]["pins"] = {"notes": 1}
+        c["tasks"]["copy"] = dict(c["tasks"]["checks"], needs=["brief"])
+        c["tasks"]["archive"] = dict(c["tasks"]["checks"], needs=["notes"], pins={"notes": 2})
+        s = self.start(c, code=2)
+        self.assertEqual(s["jobs"]["notes"]["attempt"], 2)
+        self.assertEqual(s["jobs"]["archive"]["phase"], "done")
+        self.assertIn(b"notes needs v1, accepted v2", self.cli("brief", self.dest))
+        self.assertIn(b"dependency brief", self.cli("brief", self.dest))
+        self.cli("resume", self.dest, "--more", "1", code=2)
+        resumed = self.state()
+        self.assertEqual(resumed["spent"], s["spent"])
+        self.assertFalse(any(e.get("task") in {"brief", "copy"} for e in resumed["events"]))
+        resumed["config"]["tasks"]["archive"]["pins"]["notes"] = 1
+        with self.assertRaisesRegex(ValueError, "unapproved"):
+            verify(resumed)
+
+    def test_secondary_work_never_spends_the_primary_budget(self):
+        c = example()
+        # Secondary work comes first in the input file.
+        c["tasks"] = {"extra": dict(c["tasks"]["notes"], optional=True, require=[]),
+                      "checks": c["tasks"]["checks"]}
+        c["limits"]["budget"] = 5
+        s = self.start(c, code=2)
+        self.assertEqual(s["jobs"]["checks"]["phase"], "done")
+        self.assertFalse(any(e.get("task") == "extra" for e in s["events"]))
+        self.assertEqual(s["spent"], 4)
+        self.assertIn("deferred optional", s["reason"])
+        self.cli("resume", self.dest, "--more", "3")
+        self.assertEqual(self.state()["status"], "done")
+
+    def test_optional_limits_and_pins_are_checked(self):
+        for groups in ({"ghost": 1}, {"editor": True}, {"editor": 0}, {"ops": 3}):
+            c = example()
+            c["limits"]["groups"] = groups
+            with self.assertRaises(ValueError):
+                validate(c)
+        for pins in ({"other": 1}, {"notes": False}, {"notes": 0}):
+            c = example()
+            c["tasks"]["brief"]["pins"] = pins
+            with self.assertRaises(ValueError):
+                validate(c)
+        c = example()
+        c["tasks"]["notes"]["optional"] = True
+        with self.assertRaisesRegex(ValueError, "required input"):
+            validate(c)
+
     def test_cost(self):
         c = example()
         c["limits"]["budget"] = 4
@@ -605,7 +761,17 @@ class System(unittest.TestCase):
     def test_isolated_install(self):
         self.cli("install", self.base / "skills")
         installed = self.base / "skills" / "pingrook-multi-agent"
-        self.assertTrue((installed / "SKILL.md").is_file())
+        entry = (installed / "SKILL.md").read_text(encoding="utf-8")
+        guide = (installed / "references/chat.md").read_text(encoding="utf-8")
+        self.assertIn("(references/chat.md#first-assignment)", entry)
+        self.assertIn("only anonymized material and blind instructions", entry)
+        brief = guide.split("### First assignment", 1)[1].split("### ", 1)[0]
+        for condition in (
+            "本人实收的本轮派单", "同岗", "临时成员", "必用能力", "按需参考",
+            "第一件独立交付", "验收人", "停止点", "旧示例不能当作当前任务",
+            "盲评揭示前只发匿名材料和盲评说明",
+        ):
+            self.assertIn(condition, brief)
         self.cli("install", self.base / "skills", code=1)
         run([installed, "demo", "study", "--out", self.dest], self.base)
         self.assertEqual(self.state()["status"], "done")

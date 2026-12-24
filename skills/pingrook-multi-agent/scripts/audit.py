@@ -3,9 +3,9 @@
 import json
 from html import escape
 
-from brief import brief
+from brief import awaiting_submission, brief
 from brief import caption as actor_caption
-from contract import check_notes, require, root, validate
+from contract import check_notes, fits_batch, require, root, validate
 from scope import blocked
 
 
@@ -22,13 +22,15 @@ def verify(s):
     closed = set()
     spent = 0
     session = 0
-    waiting = blocked(c, {})
+    decisions, versions = {}, {}
+    waiting = blocked(c, decisions)
     for seq, e in enumerate(s["events"], 1):
         kind = e["kind"]
         require(seq == e["seq"], "sequence gap")
         if kind == "boot":
             session += 1
-            waiting = blocked(c, e.get("decisions", {}))
+            decisions = e.get("decisions", {})
+            waiting = blocked(c, decisions, versions)
             finishing = {}
             paused = set()
             received = set()
@@ -40,9 +42,21 @@ def verify(s):
                 peers.keys() == team.keys() and len(set(peers.values())) == len(team), "bad peers"
             )
         elif kind == "batch":
-            require(not finishing and 0 < len(e["calls"]) <= c["limits"]["width"], "invalid batch")
-            for task_id, _ in e["calls"].values():
+            require(not finishing and e["calls"] and fits_batch(c, e["calls"]), "invalid batch")
+            used = set()
+            for worker, (task_id, op) in e["calls"].items():
                 require(task_id in c["tasks"] and task_id not in waiting, "unapproved call")
+                require(task_id not in closed and task_id not in used, "duplicate or closed call")
+                used.add(task_id)
+                if op in ("plan", "work"):
+                    expected = c["tasks"][task_id]["owner"]
+                elif op == "answer" and task_id in open_questions:
+                    expected = messages[open_questions[task_id]]["target"]
+                elif op == "review" and task_id in submissions:
+                    expected = messages[submissions[task_id]]["target"]
+                else:
+                    raise ValueError("unexpected batch operation")
+                require(worker == expected, "wrong batch worker")
             spent += len(e["calls"])
         elif kind == "freeze":
             finishing[top] = True
@@ -141,6 +155,8 @@ def verify(s):
                         if a == t.get("accept_at", top):
                             closed.add(key)
                             accepted[e["task"]] = parent["body"]
+                            versions[key] = attempt
+                            waiting = blocked(c, decisions, versions)
                     else:
                         require(b == t["owner"], "wrong revision recipient")
                         if kind == "revise":
@@ -300,21 +316,67 @@ padding:12px 18px;width:85%}.out{margin-left:auto;background:#e0f6cf;border-radi
                 label = "发给" if outgoing else "来自"
                 caption = team[person]["role"]
                 action = names.get(action, action)
+            version = f" · {esc(e['task'])} v{e['attempt']}" if e["task"] else ""
             style = "bubble out" if outgoing else "bubble"
             pieces.append(
                 f"<div class='{style}'><small>{label} "
                 f"<a href='#peer-{esc(person)}'>{esc(caption)}</a> · "
-                f"{esc(action)} · <a href='#e{e['seq']}'>#{e['seq']}</a></small>"
+                f"{esc(action)}{version} · <a href='#e{e['seq']}'>#{e['seq']}</a></small>"
                 f"<pre>{esc(describe(e['body']))}</pre></div>"
             )
         pieces.append("</article>")
     pieces.append("</div><h2>" + ("交付结果" if zh else "Deliverables") + "</h2><section>")
+    stages = {
+        "ready": "待派工",
+        "plan": "待规划",
+        "contact": "待联系",
+        "answer": "待答复",
+        "work": "撰写中",
+        "submit": "待发送",
+        "review": "待复核",
+        "held": "搁置",
+        "done": "已验收",
+        "exhausted": "已退回",
+    }
+    submissions = {k: {} for k in s["jobs"]}
+    for e in s["events"]:
+        if e["kind"] == "submit":
+            submissions[e["task"]][e["attempt"]] = e
     for k, j in s["jobs"].items():
-        t = c["tasks"][k]
+        t, version = c["tasks"][k], j["attempt"]
+        stage = stages.get(j["phase"], j["phase"]) if zh else j["phase"]
         pieces.append(
-            f"<article><small>{esc(t['owner'])} / v{j['attempt']} / {esc(j['phase'])}</small>"
-            f"<h3>{esc(t['goal'])}</h3><pre>{esc(j['draft'])}</pre></article>"
+            f"<article><small>{esc(k)} · {esc(t['owner'])} / v{version} / {esc(stage)}</small>"
+            f"<h3>{esc(t['goal'])}</h3>"
         )
+        receipt = submissions[k].get(version)
+        rejected = j["phase"] == "exhausted"
+        if rejected:
+            pieces.append("已退回，达到退修上限" if zh else "Revision cap reached. Returned.")
+        elif awaiting_submission(j, t["owner"]):
+            label = "新版待交" if version > 1 else "待交"
+            pieces.append(label if zh else "Awaiting submission")
+        elif (
+            receipt
+            and receipt["sender"] == t["owner"]
+            and receipt["reply_to"] == j.get("assignment")
+            and receipt["body"] == j["draft"]
+        ):
+            pieces.append(
+                f"<a href='#e{receipt['seq']}'>{'交稿回执' if zh else 'Submission'} "
+                f"#{receipt['seq']}</a><pre>{esc(receipt['body'])}</pre>"
+            )
+        else:
+            pieces.append("交稿回执待核实" if zh else "Check submission receipt")
+        history = [
+            f"<a href='#e{e['seq']}'>v{v}</a>"
+            for v, e in submissions[k].items()
+            if v < version or (rejected and v == version)
+        ]
+        if history:
+            title = "历史稿 " if zh else "History "
+            pieces.append(f"<footer>{title}{' · '.join(history)}</footer>")
+        pieces.append("</article>")
     pieces.append(
         "</section><h2 id='trace'>完整记录</h2><p>点开任意一行查看消息和进程号，按编号追到上一步。</p>"
         if zh
