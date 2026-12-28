@@ -5,8 +5,9 @@ from html import escape
 
 from brief import awaiting_submission, brief
 from brief import caption as actor_caption
-from contract import check_notes, fits_batch, require, root, validate
-from scope import blocked
+from contract import check_notes, fits_batch, require, revision_limit, root, string, validate
+from review import review_issue
+from scope import assigned_checks, blocked, pending_check, verify_check_refs
 
 
 def verify(s):
@@ -19,10 +20,12 @@ def verify(s):
     accepted = {}
     assignments, submissions, open_questions = {}, {}, {}
     revisions = {k: 1 for k in c["tasks"]}
+    briefs = {k: t["goal"] for k, t in c["tasks"].items()}
+    histories = {k: [] for k in c["tasks"]}
     closed = set()
     spent = 0
     session = 0
-    decisions, versions = {}, {}
+    decisions, versions, assigned = {}, {}, {}
     waiting = blocked(c, decisions)
     for seq, e in enumerate(s["events"], 1):
         kind = e["kind"]
@@ -30,7 +33,7 @@ def verify(s):
         if kind == "boot":
             session += 1
             decisions = e.get("decisions", {})
-            waiting = blocked(c, decisions, versions)
+            waiting = blocked(c, decisions, versions, assigned=assigned)
             finishing = {}
             paused = set()
             received = set()
@@ -111,7 +114,9 @@ def verify(s):
                         and set(t.get("needs", [])) <= accepted.keys(),
                         "early assignment",
                     )
+                    require(e["body"] == briefs[key], "assignment differs from the original brief")
                     assignments[key] = e["id"]
+                    assigned[key] = assigned_checks(c, key, decisions)
                 elif kind == "answer":
                     require(
                         parent
@@ -149,22 +154,29 @@ def verify(s):
                         and e["body"]["decision"] == kind,
                         "bad verdict",
                     )
+                    issue = review_issue(e["body"], histories[key], attempt, parent["body"])
+                    require(not issue, issue)
+                    histories[key].append(dict(attempt=attempt, reviewer=a, draft=parent["body"],
+                                               **e["body"]))
                     if kind == "accept":
+                        require(all(term in parent["body"] for term in t.get("require", [])),
+                                "missing mandatory review term")
                         require(b == parent["sender"], "wrong verdict recipient")
                         submissions[key] = e["id"]
                         if a == t.get("accept_at", top):
                             closed.add(key)
                             accepted[e["task"]] = parent["body"]
                             versions[key] = attempt
-                            waiting = blocked(c, decisions, versions)
+                            waiting = blocked(c, decisions, versions, assigned=assigned)
                     else:
                         require(b == t["owner"], "wrong revision recipient")
                         if kind == "revise":
                             del submissions[key]
-                            if attempt > c["limits"]["revisions"]:
+                            if attempt > revision_limit(c, t):
                                 closed.add(key)
                             else:
                                 revisions[key] += 1
+                                briefs[key] = string(e["body"].get("change", briefs[key]))
                                 assignments[key] = e["id"]
                 else:
                     require(kind in ("ask", "challenge", "propose", "fyi"), "unknown message")
@@ -174,15 +186,19 @@ def verify(s):
                     if kind != "fyi":
                         open_questions[key] = e["id"]
             messages[e["id"]] = e
+    verify_check_refs(c, s["events"])
     require(spent == s["spent"] <= s["budget"], "budget mismatch")
     require(s["session"] == session, "invalid session")
     if s["status"] == "paused":
         require(top in paused, "unconfirmed pause")
     if s["status"] == "done":
+        require(not pending_check(c, decisions), "missing check result")
         require(accepted.keys() == c["tasks"].keys(), "incomplete delivery")
         require(all(j["phase"] == "done" for j in s["jobs"].values()), "open task")
     for k, j in s["jobs"].items():
         require(j["attempt"] == revisions[k], "wrong current revision")
+        require(j["brief"] == briefs[k], "wrong current brief")
+        require(j["history"] == histories[k], "review history differs from messages")
         if k in open_questions or j["phase"] == "answer":
             require(
                 k in open_questions
@@ -204,6 +220,8 @@ def verify(s):
 
 def describe(body):
     if isinstance(body, dict):
+        if "change" in body or "reuse" in body:
+            return json.dumps(body, ensure_ascii=False)
         return body.get("text") or body.get("reason") or json.dumps(body, ensure_ascii=False)
     return str(body)
 
@@ -347,7 +365,7 @@ padding:12px 18px;width:85%}.out{margin-left:auto;background:#e0f6cf;border-radi
         stage = stages.get(j["phase"], j["phase"]) if zh else j["phase"]
         pieces.append(
             f"<article><small>{esc(k)} · {esc(t['owner'])} / v{version} / {esc(stage)}</small>"
-            f"<h3>{esc(t['goal'])}</h3>"
+            f"<h3>{esc(j['brief'])}</h3>"
         )
         receipt = submissions[k].get(version)
         rejected = j["phase"] == "exhausted"

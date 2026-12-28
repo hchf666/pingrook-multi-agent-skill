@@ -368,6 +368,36 @@ class System(unittest.TestCase):
         ctx["discussion"][0]["message"]["text"] = s["jobs"]["source"]["draft"]
         self.assertIn("blocked", json.loads(adapter.assemble(ctx)))
 
+    def test_check_the_export_under_changed_conditions_before_reuse(self):
+        # Both contributors approved the fields. The independent reviewer checks the line a
+        # reader actually receives. No claim about human preference follows from this fixture.
+        for width, compact, passed in ((19, False, True), (18, False, False),
+                                       (18, True, True), (17, True, True)):
+            with self.subTest(width=width, compact=compact):
+                tag = f"card-{width}-{compact}"
+                self.dest = self.base / tag
+                c, d = example("card"), example("card-approved")
+                c["tasks"]["combined"]["input"].update(columns=width, compact=compact)
+                c["plans"]["preview"].update(version=tag, scope=f"Check one export / {tag}")
+                d["preview"].update(terms=c["plans"]["preview"], ref="approved-" + tag)
+                grant = self.base / (tag + ".json")
+                grant.write_text(json.dumps(d), encoding="utf-8")
+                s = self.start(c, "--plugin", APP / "examples/card.py", "--decisions", grant,
+                               code=0 if passed else 2)
+                j = s["jobs"]["combined"]
+                self.assertEqual([q["reply"] for q in j["discussion"]], ["pass", "pass"])
+                self.assertEqual(j["reviewer"], "desk")
+                self.assertEqual(j["phase"], "done" if passed else "held")
+                expected = "3 visits/2 people" if compact else "3 visits / 2 people"
+                self.assertEqual(json.loads(j["draft"])["line"], expected[:width])
+                if not passed:
+                    self.assertIn("clips a label", j["feedback"])
+                # The source is a direct and an indirect input. Charge its calls only once.
+                line = self.cli("brief", self.dest, "--cost", "combined").splitlines()[0]
+                self.assertIn(b"tasks incl. inputs 4", line)
+                self.assertIn(f"calls reserved {s['spent']} ".encode(), line)
+                self.assertIn(b"internally accepted" if passed else b"not accepted", line)
+
     def test_one_contributor_can_use_several_skills_without_reading_private_events(self):
         c = example("card")
         c["team"]["writer"]["skills"].append("audit_count")
@@ -518,6 +548,184 @@ class System(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(set(blocked(c, approvals)), {"edition", "packet"})
 
+    def test_one_check_requires_approval_and_a_supported_result_before_use(self):
+        from board import snapshot
+        c, d = example("catalog"), example("catalog-approved")
+        plan, entry = c["plans"]["proof"], d["proof"]
+        plan["question"] = "Does one row show a count beside the item?"
+        entry["terms"] = plan.copy()
+        path = self.base / "evidence.json"
+
+        def save():
+            path.write_text(json.dumps(d), encoding="utf-8")
+
+        def proof():
+            return next(s for g in snapshot(self.dest)["stages"] for s in g["steps"]
+                        if s["id"] == "proof")
+
+        self.assertEqual(set(blocked(c, d)), {"proof", "edition", "packet"})
+        for kind in ("internal", "read", "direction"):
+            entry["kind"] = kind
+            self.assertEqual(set(blocked(c, d)), {"proof", "edition", "packet"})
+        save()
+        state = self.start(c, "--decisions", path, code=2)
+        self.assertEqual(state["jobs"]["counts"]["phase"], "done")
+        self.assertFalse(any(e.get("task") == "proof" for e in state["events"]))
+        self.assertEqual(proof()["review"]["signal"], "direction")
+        self.assertIn(b"direction only", self.cli("brief", self.dest))
+        entry["kind"] = "approved"
+        for field in ("question", "version", "scope", "effort", "stop"):
+            entry["terms"][field] += " changed"
+            self.assertIn("proof", blocked(c, d))
+            entry["terms"] = plan.copy()
+        result = dict(task="proof", rev=1, approval=entry["ref"], ref="proof row 1",
+                      observed="Camera | 2 available", unknown="Readability was not tested.",
+                      verdict="supported")
+        entry["result"] = result
+        save()
+        self.cli("resume", self.dest, "--decisions", path, code=1)
+        self.assertEqual(self.state(), state)
+        del entry["result"]
+        save()
+        self.cli("resume", self.dest, "--decisions", path, code=2)
+        s = self.state()
+        self.assertEqual(s["jobs"]["proof"]["draft"], result["observed"])
+        self.assertEqual(s["jobs"]["edition"]["phase"], "ready")
+        self.assertEqual(proof()["review"]["signal"], "sample")
+        self.assertIn(b"check result / missing", self.cli("brief", self.dest))
+        entry["result"] = result
+        for verdict in ("unclear", "failed"):
+            result["verdict"] = verdict
+            self.assertEqual(set(blocked(c, d, {"proof": 1})), {"edition", "packet"})
+        result["verdict"] = "supported"
+        d["edition"]["kind"] = "read"
+        save()
+        self.cli("resume", self.dest, "--decisions", path, code=2)
+        self.assertEqual(self.state()["spent"], s["spent"])
+        self.assertEqual(proof()["review"]["result"], result)
+        self.assertIn(result["unknown"].encode(), self.cli("brief", self.dest))
+        d["edition"]["kind"] = "approved"
+        save()
+        self.cli("resume", self.dest, "--decisions", path)
+        final = self.state()
+        self.assertEqual(final["status"], "done")
+        self.assertEqual(sum(e.get("task") == "proof" and e["kind"] == "assign"
+                             for e in final["events"]), 1)
+
+    def test_new_evidence_holds_only_prior_consumers_and_their_dependents(self):
+        from board import snapshot
+        from scope import input_view
+
+        c, d = example("catalog"), example("catalog-approved")
+        plan, grant = c["plans"]["proof"], d["proof"]
+        plan["question"] = "Can the item count be checked on one row?"
+        grant.update(terms=plan.copy(), kind="approved")
+        c["plans"]["inventory"] = dict(c["plans"]["edition"], scope="Independent count")
+        c["tasks"]["counts"]["plan"] = "inventory"
+        path = self.base / "decisions.json"
+
+        def save():
+            path.write_text(json.dumps(d), encoding="utf-8")
+
+        save()
+        s = self.start(c, "--decisions", path, code=2)
+        self.assertEqual(s["jobs"]["proof"]["phase"], "done")
+        result = dict(task="proof", rev=1, approval=grant["ref"], ref="row-check",
+                      observed=s["jobs"]["proof"]["draft"], unknown="Legibility",
+                      verdict="supported")
+        grant["result"] = result
+        save()
+        self.cli("resume", self.dest, "--decisions", path, "--pause-after", "1", code=2)
+        assigned = self.state()
+        self.assertEqual(assigned["jobs"]["edition"]["phase"], "plan")
+        self.assertEqual(assigned["jobs"]["counts"]["phase"], "ready")
+        active = dict(assigned, status="running")
+        actual = {"proof": result["observed"]}
+        flags = dict(authorized=True, frozen=False, blind=False)
+        view = input_view(active, "edition", "writer", actual, **flags)
+        evidence = view["inputs"]["proof"]
+        self.assertEqual(evidence["scope"], plan["scope"])
+        self.assertEqual(evidence["ref"], result["ref"])
+        self.assertEqual(evidence["unknown"], result["unknown"])
+        self.assertEqual(evidence["observed"], actual["proof"])
+        self.assertNotIn("approval", evidence)
+        self.assertEqual(input_view(active, "edition", "reader", actual, **flags),
+                         {"status": "hidden"})
+        d["inventory"] = dict(d["edition"], terms=c["plans"]["inventory"], ref="inventory-check")
+        grant["result"] = dict(result, ref="replacement")
+        save()
+        self.cli("resume", self.dest, "--decisions", path, code=2)
+        paused = self.state()
+        self.assertEqual(paused["jobs"]["counts"]["phase"], "done")
+        self.assertEqual(paused["jobs"]["edition"], assigned["jobs"]["edition"])
+        self.assertEqual(input_view(dict(paused, status="running"), "edition",
+                                    "writer", actual, **flags), {"status": "hold"})
+        self.assertEqual(paused["jobs"]["packet"]["phase"], "ready")
+        self.assertIn(b"evidence changed since assignment", self.cli("brief", self.dest))
+        steps = {x["id"]: x for g in snapshot(self.dest)["stages"] for x in g["steps"]}
+        self.assertEqual({k for k, v in steps.items() if v["state"] == "blocked"},
+                         {"edition", "packet"})
+        for change in ({"unknown": "Duration"}, {"observed": "Different observation"}):
+            grant["result"] = dict(result, **change)
+            save()
+            self.cli("resume", self.dest, "--decisions", path, code=2)
+            self.assertEqual(self.state()["spent"], paused["spent"])
+        grant["result"] = result
+        save()
+        self.cli("resume", self.dest, "--decisions", path)
+        final = self.state()
+        self.assertEqual(final["status"], "done")
+        last = next(e for e in reversed(final["events"]) if e["kind"] == "boot")
+        last["decisions"]["proof"]["result"]["ref"] = "rewritten"
+        with self.assertRaisesRegex(ValueError, "unapproved"):
+            verify(final)
+
+    def test_standalone_check_waits_for_an_observation_on_its_actual_grant(self):
+        c = example("catalog")
+        c["tasks"] = {"proof": c["tasks"]["proof"]}
+        c["plans"] = {"proof": c["plans"]["proof"]}
+        c["plans"]["proof"]["question"] = "Can a reader spot the item?"
+        path = self.base / "check.json"
+        entry = dict(kind="approved", via="editor", source="user", ref="approval-a",
+                     terms=c["plans"]["proof"].copy())
+        path.write_text(json.dumps({"proof": entry}), encoding="utf-8")
+        state = self.start(c, "--decisions", path, code=2)
+        self.assertEqual(state["reason"], "check result pending for proof")
+        entry["ref"] = "approval-b"
+        entry["result"] = dict(task="proof", rev=1, approval="approval-b", ref="row-first",
+                               observed="Camera appears first.", unknown="Reader response",
+                               verdict="unclear")
+        path.write_text(json.dumps({"proof": entry}), encoding="utf-8")
+        self.cli("resume", self.dest, "--decisions", path, code=1)
+        self.assertEqual(self.state(), state)
+        entry["ref"] = entry["result"]["approval"] = "approval-a"
+        path.write_text(json.dumps({"proof": entry}), encoding="utf-8")
+        self.cli("resume", self.dest, "--decisions", path)
+        closed = self.state()
+        self.assertEqual(closed["spent"], state["spent"])
+        self.assertEqual(closed["status"], "done")
+        closed["events"][0]["decisions"]["proof"]["ref"] = "approval-c"
+        with self.assertRaisesRegex(ValueError, "original check approval"):
+            verify(closed)
+
+    def test_check_cannot_retry_or_expand_to_another_task(self):
+        c, d = example("catalog"), example("catalog-approved")
+        c["plans"]["proof"]["question"] = "Is a unit visible?"
+        d["proof"].update(kind="approved", terms=c["plans"]["proof"].copy())
+        c["tasks"]["counts"]["plan"] = "proof"
+        with self.assertRaisesRegex(ValueError, "exactly one"):
+            validate(c)
+        del c["tasks"]["counts"]["plan"]
+        c["tasks"]["proof"]["require"] = ["unit missing"]
+        path = self.base / "one-check.json"
+        path.write_text(json.dumps(d), encoding="utf-8")
+        s = self.start(c, "--decisions", path, code=2)
+        self.assertEqual(s["jobs"]["proof"]["phase"], "exhausted")
+        self.assertEqual(s["jobs"]["proof"]["attempt"], 1)
+        self.assertEqual(s["jobs"]["edition"]["phase"], "ready")
+        self.cli("resume", self.dest, "--more", "2", "--decisions", path, code=2)
+        self.assertEqual(self.state()["spent"], s["spent"])
+
     def test_same_start_comparison_covers_only_one_extra_round(self):
         c = example("catalog")
         c["limits"]["revisions"] = 0
@@ -646,6 +854,82 @@ class System(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong batch worker"):
             verify(bad)
 
+    def test_input_view_matches_the_accepted_content_and_hides_unrelated_work(self):
+        from scope import input_view
+
+        c = example()
+        c["tasks"]["brief"]["pins"] = {"notes": 2}
+        frozen = self.start(c, "--pause-after", "13", code=2)
+        actual = {k: frozen["jobs"][k]["draft"] for k in ("notes", "checks")}
+        flags = dict(authorized=True, frozen=False, blind=False)
+        self.assertEqual(input_view(frozen, "brief", "editor", actual, **flags), {"status": "hold"})
+        # Simulate the host's in-memory eligibility checks. Never edit the real checkpoint.
+        s = copy.deepcopy(frozen)
+        s["status"] = "running"
+
+        def view(actor="editor", materials=actual, **overrides):
+            return input_view(s, "brief", actor, materials, **{**flags, **overrides})
+
+        expected = view()
+        self.assertEqual(expected["status"], "matched")
+        inputs = expected["inputs"]
+        self.assertEqual(set(inputs), {"notes", "checks"})
+        self.assertEqual(inputs["notes"]["rev"], 2)
+        receipt = s["events"][inputs["notes"]["receipt"] - 1]
+        self.assertEqual((receipt["kind"], receipt["task"], receipt["attempt"]),
+                         ("accept", "notes", 2))
+        self.assertEqual(inputs["notes"]["scope"], c["tasks"]["notes"]["goal"])
+        self.assertEqual(view("tester"), {"status": "hidden"})
+        self.assertEqual(view("owner"), {"status": "hidden"})
+        self.assertEqual(view(authorized=False), {"status": "hidden"})
+        self.assertEqual(view(blind=True), {"status": "hidden"})
+        self.assertEqual(input_view(s, "brief", "editor", actual), {"status": "hidden"})
+        self.assertEqual(view(frozen=True), {"status": "hold"})
+        self.assertEqual(view(materials=dict(actual, notes="edited in place")), {"status": "hold"})
+        self.assertEqual(view(materials={}), {"status": "hold"})
+        s["config"]["tasks"]["brief"]["pins"]["notes"] = 1
+        self.assertEqual(view(), {"status": "hold"})
+        s["config"]["tasks"]["brief"]["pins"]["notes"] = 2
+        s["jobs"]["notes"]["phase"] = "review"
+        self.assertEqual(view(), {"status": "hold"})
+        s["jobs"]["notes"]["phase"] = "done"
+        s["jobs"]["brief"].update(phase="review", reviewer="owner")
+        self.assertEqual(view("owner"), expected)
+        receipt["attempt"] = 1
+        self.assertEqual(view(), {"status": "hold"})
+        self.assertEqual(self.state(), frozen)
+
+    def test_input_evidence_reaches_the_author_and_reviewer_only(self):
+        # Exercise actual workers and peer replies. No actor receives new messaging rights.
+        plugin = self.base / "inspect_inputs.py"
+        plugin.write_text(
+            "import actions\n"
+            "def inspect(ctx):\n"
+            "    if ctx['task_id'] == 'brief':\n"
+            "        assert ctx['me'] in ('editor', 'owner')\n"
+            "        data = ctx['input_evidence']\n"
+            "        assert set(data) == set(ctx['dependencies']) == {'notes', 'checks'}\n"
+            "        assert data['notes']['rev'] == 2 and data['notes']['receipt'] > 0\n"
+            "        assert 'Rollback' in ctx['dependencies']['notes']\n"
+            "    else:\n"
+            "        assert 'input_evidence' not in ctx\n"
+            "def plan(ctx):\n"
+            "    inspect(ctx)\n"
+            "    return actions.plan(ctx)\n"
+            "def answer(ctx):\n"
+            "    assert 'input_evidence' not in ctx and 'dependencies' not in ctx\n"
+            "    return actions.answer(ctx)\n"
+            "def review(ctx):\n"
+            "    inspect(ctx)\n"
+            "    return actions.review(ctx)\n",
+            encoding="utf-8",
+        )
+        c = example()
+        s = self.start(c, "--plugin", plugin)
+        self.assertEqual(s["config"], c)
+        self.assertEqual(verify(s), 20)
+        self.assertEqual(s["spent"], 16)
+
     def test_draft_pin_only_blocks_its_consumers_after_revision(self):
         c = example()
         c["tasks"]["brief"]["pins"] = {"notes": 1}
@@ -703,6 +987,42 @@ class System(unittest.TestCase):
         self.cli("resume", self.dest, "--more", "12")
         self.assertEqual(self.state()["status"], "done")
 
+    def test_output_cost_follows_dependencies_across_a_pause(self):
+        s = self.start(example(), "--pause-after", "6", code=2)
+        partial = self.cli("brief", self.dest, "--cost", "brief").splitlines()[0]
+        self.assertIn(b"not accepted", partial)
+        self.assertIn(f"calls reserved {s['spent']} ".encode(), partial)
+        self.cli("resume", self.dest)
+        before = {p.name: p.read_bytes() for p in self.dest.iterdir()}
+        self.assertNotIn(b"rework calls", self.cli("brief", self.dest))
+        line = self.cli("brief", self.dest, "--cost", "brief").splitlines()[0]
+        self.assertIn(b"internally accepted", line)
+        self.assertIn(b"tasks incl. inputs 3", line)
+        self.assertIn(b"calls reserved 16", line)
+        self.assertIn(b"returns 1", line)
+        self.assertIn(b"rework calls 5", line)
+        self.assertRegex(line, rb"elapsed incl\. waits [0-9]+\.[0-9]{3}s")
+        line = self.cli("brief", self.dest, "--cost", "checks").splitlines()[0]
+        self.assertIn(b"tasks incl. inputs 1", line)
+        self.assertIn(b"calls reserved 4", line)
+        self.assertIn(b"rework calls 0", line)
+        self.cli("brief", self.dest, "--cost", "missing", code=1)
+        self.assertEqual(before, {p.name: p.read_bytes() for p in self.dest.iterdir()})
+
+    def test_unstarted_or_unreliable_clock_has_no_made_up_duration(self):
+        from brief import elapsed
+
+        s = self.start(example(), "--pause-after", "0", code=2)
+        line = self.cli("brief", self.dest, "--cost", "brief").splitlines()[0]
+        self.assertIn(b"calls reserved 0", line)
+        self.assertTrue(line.endswith(b"?"))
+        first = {"at": "2020-01-01T00:00:00+00:00"}
+        later = {"at": "2020-01-01T00:02:00+00:00"}
+        self.assertEqual(elapsed([first, later]), 120)
+        for bad in ([later, first], [first, {}], [{"at": "now"}], [{"at": "2020-01-01"}]):
+            self.assertIsNone(elapsed(bad))
+        self.assertEqual(s["spent"], 0)
+
     def test_delegated_final_decision(self):
         c = example()
         c["gateways"].remove("ops")
@@ -742,6 +1062,130 @@ class System(unittest.TestCase):
         self.assertIn("range=3..90", s["jobs"]["wait"]["draft"])
         self.assertEqual(sum(e["kind"] == "propose" for e in s["events"]), 1)
 
+    def ferry(self, request, response, code, *, full_chain=False):
+        plugin = self.base / "ferry.py"
+        plugin.write_text(
+            "def review(ctx):\n"
+            "    if ctx['attempt'] == 1:\n"
+            f"        return {dict(decision='revise', reason='Recheck', **request)!r}\n"
+            "    if ctx['me'] == 'owner':\n"
+            "        return dict(decision='accept', reason='Checked the same sign')\n"
+            f"    return {dict(decision='accept', reason='B is present', **response)!r}\n",
+            encoding="utf-8",
+        )
+        c = example()
+        c["tasks"] = {"ferry": dict(goal="List departures", owner="writer", skill="lines",
+                                    input=["B 11:20 18:40"], require=["B"],
+                                    accept_at="owner" if full_chain else "editor")}
+        return self.start(c, "--plugin", plugin, code=code)
+
+    def test_recheck_replay_pauses_and_clear_cannot_approve(self):
+        from board import snapshot
+
+        state = self.ferry(dict(change="Only the last departure"), {}, 2)
+        self.assertEqual(state["status"], "paused")
+        job = state["jobs"]["ferry"]
+        self.assertEqual(job["phase"], "held")
+        self.assertEqual(job["draft"], job["history"][0]["draft"])
+        self.assertEqual([h["decision"] for h in job["history"]], ["revise", "hold"])
+        self.assertNotIn("accept", [e["kind"] for e in state["events"]])
+        self.assertIn(b"Unchanged", self.cli("brief", self.dest))
+        step = snapshot(self.dest)["stages"][0]["steps"][0]
+        self.assertEqual((step["state"], step["owner"]), ("blocked", "editor"))
+        self.assertIn("Unchanged", step["next"])
+        self.assertNotIn("11:20", json.dumps(step))
+        self.cli("resume", self.dest, "--clear", "ferry", "--plugin", self.base / "ferry.py", code=2)
+        self.assertEqual(self.state()["jobs"]["ferry"]["phase"], "held")
+        job["history"][0]["draft"] = "B"
+        with self.assertRaisesRegex(ValueError, "review history"):
+            verify(state)
+
+    def test_recheck_reuse_for_matching_original_survives_handoff(self):
+        request = dict(change="List both departures in order", expect=dict(include=["11:20", "18:40"]))
+        state = self.ferry(request, dict(reuse="Matched the approved two entries in table A"),
+                           0, full_chain=True)
+        decisions = state["jobs"]["ferry"]["history"]
+        self.assertEqual([r["decision"] for r in decisions], ["revise", "accept", "accept"])
+        self.assertIn("reuse", decisions[1])
+        html = (self.dest / "review.html").read_text(encoding="utf-8")
+        self.assertIn(decisions[1]["reuse"], html)
+        self.assertIn("include", html)
+        self.assertNotIn("reuse", decisions[2])
+        for event in state["events"]:
+            if event["kind"] == "accept":
+                event["body"].pop("reuse", None)
+        with self.assertRaisesRegex(ValueError, "Unchanged"):
+            verify(state)
+
+    def test_recheck_ordinary_return_can_confirm_existing_text(self):
+        state = self.ferry({}, {}, 0)
+        self.assertEqual(state["jobs"]["ferry"]["phase"], "done")
+
+    def test_recheck_explicit_exclusion_wins_over_reuse(self):
+        state = self.ferry(dict(change="Only last departure", expect=dict(exclude=["11:20"])),
+                           dict(reuse="See timetable"), 2)
+        self.assertIn("fails", state["jobs"]["ferry"]["feedback"])
+
+    def test_changed_brief_follows_the_actual_return_across_all_current_views(self):
+        from board import snapshot
+        from engine import Engine
+
+        ext = ROOT / "extensions"
+        c = load(ext / "field.json")
+        flags = ("--plugin", ext / "bridge.py")
+        s = self.start(c, *flags, "--pause-after", "7", code=2)
+        old = c["tasks"]["wait"]["goal"]
+        revised = next(e["body"]["change"] for e in s["events"] if e["kind"] == "revise")
+        self.assertNotEqual(old, revised)
+        self.assertEqual(s["jobs"]["wait"]["phase"], "plan")
+        for stage in ("pending", "accepted"):
+            with self.subTest(stage=stage):
+                ctx = Engine(s, None, None).context("wait")
+                self.assertEqual(ctx["task"]["goal"], revised)
+                self.assertEqual(ctx["brief"], revised)
+                self.assertEqual(ctx["task"]["require"], ["median=4"])
+                self.assertEqual(ctx["expect"], {"include": ["range="]})
+                self.assertEqual(s["config"], c)
+                self.assertEqual(snapshot(self.dest)["stages"][0]["steps"][0]["title"], revised)
+                html = (self.dest / "review.html").read_text(encoding="utf-8")
+                self.assertIn(f"<h3>{revised}</h3>", html)
+                self.assertNotIn(f"<h3>{old}</h3>", html)
+                self.assertIn(old, html)
+            if stage == "pending":
+                self.cli("resume", self.dest, *flags)
+                s = self.state()
+        s["jobs"]["wait"]["brief"] = old
+        with self.assertRaisesRegex(ValueError, "wrong current brief"):
+            verify(s)
+        s["jobs"]["wait"]["brief"] = revised
+        next(e for e in s["events"] if e["kind"] == "assign")["body"] = revised
+        with self.assertRaisesRegex(ValueError, "original brief"):
+            verify(s)
+
+    def test_retired_advice_stays_in_history_but_fresh_evidence_survives(self):
+        plugin = self.base / "notice.py"
+        plugin.write_text(
+            "def plan(ctx):\n"
+            "    return [dict(kind='ask', to='tester', text='basis?', topic=str(ctx['attempt']))]\n"
+            "def review(ctx):\n"
+            "    if ctx['attempt'] == 1:\n"
+            "        return dict(decision='revise', reason='Layout retired',\n"
+            "                    change='Keep deadline only')\n"
+            "    return dict(decision='accept', reason='Confirmed')\n",
+            encoding="utf-8",
+        )
+        c = example()
+        c["team"]["tester"]["facts"] = {"1": "Use a grid", "2": "Friday"}
+        c["tasks"] = {"notice": dict(goal="Try a grid", owner="writer", skill="lines",
+                                     input=["Due date"], require=["Friday"], accept_at="editor")}
+        s = self.start(c, "--plugin", plugin, "--pause-after", "7", code=2)
+        self.assertEqual(s["jobs"]["notice"]["brief"], "Keep deadline only")
+        self.cli("resume", self.dest, "--plugin", plugin)
+        job = self.state()["jobs"]["notice"]
+        self.assertIn("Use a grid", job["history"][0]["draft"])
+        self.assertEqual(job["draft"], "Due date\nFriday")
+        self.assertEqual(job["attempt"], 2)
+
     def test_missing_implementation(self):
         c = load(ROOT / "extensions" / "field.json")
         s = self.start(c, code=1)
@@ -773,6 +1217,15 @@ class System(unittest.TestCase):
         ):
             self.assertIn(condition, brief)
         self.cli("install", self.base / "skills", code=1)
+        before = set(self.base.rglob("*"))
+        output = run(["-X", "utf8", installed, "review-demo"], self.base)
+        for expected in (b"Unchanged", b"informed", b"first_read_eligible", b"restore_and_recheck"):
+            self.assertIn(expected, output)
+        output = run(["-X", "utf8", installed, "review-demo", "--zh"], self.base).decode("utf8")
+        self.assertIn("知情复核", output)
+        self.assertIn("Bay B 18'", output)
+        self.assertTrue(output.rstrip().endswith("'B 18:40'"))
+        self.assertEqual(before, set(self.base.rglob("*")))
         run([installed, "demo", "study", "--out", self.dest], self.base)
         self.assertEqual(self.state()["status"], "done")
 

@@ -1,0 +1,43 @@
+{
+  "project": "reading-room",
+  "locale": "zh",
+  "goal": "阅读室开放时间调研简报",
+  "people": {"lead":"项目主对话", "research":"调研员", "editor":"编辑", "verify":"核验员"},
+  "stages": [
+    {"id":"scope","title":"确认调研范围","owner":"lead","steps":[
+      {"id":"audience","title":"界定调查对象","owner":"research","check":"明确调查地点和开放日。","rev":1,"state":"done","evidence":"范围说明第 1 段，覆盖南区阅读室的两个工作日。","accept":{"by":"lead","rev":1},"next":"留作后续核验依据。"},
+      {"id":"method","title":"确定重复记录的处理办法","owner":"verify","check":"按登记编号去重，保留原始数量。","state":"done","evidence":"口径记录第 2 条，重复编号只计一次。","accept":{"by":"lead","rev":1},"next":"留存统计口径。",
+       "plan":{"project":"reading-room","item":"method","version":"1","stage":"production","scope":"按编号去重，仅用于本地简报","effort":"五分钟","stop":"核完编号即停","lead":"lead"},
+       "decision":{"kind":"approved","source":"user","via":"lead","ref":"口径确认第 2 条","terms":{"project":"reading-room","item":"method","version":"1","stage":"production","scope":"按编号去重，仅用于本地简报","effort":"五分钟","stop":"核完编号即停","lead":"lead"}}}
+    ]},
+    {"id":"check","title":"核对样本与结论","owner":"editor","next":"先核定样本数，再决定是否引用开放时间偏好。","steps":[
+      {"id":"count","title":"复算有效样本数","owner":"verify","check":"能从五份登记中复算出四个不同编号。","state":"done","evidence":"匿名登记 A、B、B、C、D，共四个不同编号。","accept":{"by":"editor","rev":1},"next":"将已验收口径交给撰稿人。",
+       "plan":{"project":"reading-room","item":"count","version":"1","stage":"sample","scope":"仅复算这五条匿名登记","effort":"一人，三分钟内","stop":"报出两个数量后停","lead":"lead","question":"五条登记去重后是否为四个编号？"},
+       "decision":{"source":"user","via":"lead","kind":"approved","ref":"复算许可第 1 条","terms":{"project":"reading-room","item":"count","version":"1","stage":"sample","scope":"仅复算这五条匿名登记","effort":"一人，三分钟内","stop":"报出两个数量后停","lead":"lead","question":"五条登记去重后是否为四个编号？"},"result":{"task":"count","rev":1,"approval":"复算许可第 1 条","ref":"匿名复算第 1 行","observed":"5 条记录有 4 个不同编号。","unknown":"编号是否等同独立读者，仍需核对登记规则。","verdict":"supported"}}},
+      {"id":"wording","title":"区分登记次数和实际人数","owner":"research","rev":2,"check":"正文同时列出登记总数和去重人数。","state":"revision","evidence":"第 1 稿审阅意见第 3 条，原文把五次登记写成五人。","next":"只改样本描述，第二稿交编辑复核。",
+       "plan":{"project":"reading-room","item":"wording","version":"2","stage":"production","scope":"仅核对第二稿","effort":"五分钟","stop":"评语交回即停","lead":"lead"},
+       "decision":{"kind":"approved","source":"user","via":"lead","ref":"试阅记录第 3 条","terms":{"project":"reading-room","item":"wording","version":"1","stage":"production","scope":"仅核对第一稿","effort":"五分钟","stop":"评语交回即停","lead":"lead"}}},
+      {"id":"preference","title":"核对晚间开放的需求","owner":"editor","state":"review","check":"每个结论都能追溯到匿名回答。","evidence":"四份有效回答中两份提及晚间开放。","next":"核对分母后决定保留哪一句。",
+       "plan":{"project":"reading-room","item":"preference","version":"1","stage":"production","scope":"在简报中描述晚间需求","effort":"十分钟","stop":"交编辑复核","lead":"lead"},
+       "decision":{"kind":"direction","source":"user","via":"lead","ref":"讨论第 4 条","terms":{"project":"reading-room","item":"preference","version":"1","stage":"production","scope":"在简报中描述晚间需求","effort":"十分钟","stop":"交编辑复核","lead":"lead"},"choice":"倾向保留人数，暂不写成百分比。"}},
+      {"id":"limit","title":"说明样本的适用范围","owner":"research","state":"active","check":"说明样本无法代表周末读者。","evidence":"两次采样均在工作日。","next":"补充一条适用范围说明。",
+       "plan":{"project":"reading-room","item":"limit","version":"1","stage":"production","scope":"说明工作日样本限制","effort":"五分钟","stop":"本地复核","lead":"lead"},
+       "decision":{"kind":"read","source":"user","via":"lead","ref":"阅读记录第 5 条","terms":{"project":"reading-room","item":"limit","version":"1","stage":"production","scope":"说明工作日样本限制","effort":"五分钟","stop":"本地复核","lead":"lead"}}}
+    ]},
+    {"id":"draft","title":"撰写一页简报","owner":"editor","steps":[
+      {"id":"compose","title":"整合结论与范围说明","owner":"editor","state":"planned","check":"一页内能复算所有数字，保留采样限制。","next":"核对第二稿验收结果后再整合。",
+       "plan":{"project":"reading-room","item":"compose","version":"1","stage":"sample","scope":"仅用匿名数据排一行，核对两种数字能否并列","effort":"一人，五分钟内","stop":"留下一行实测记录即停，不排整页","lead":"lead","question":"一行内能否同时看清登记次数和去重人数？"},
+       "preference":"希望不用翻页就能对照两个数字。",
+       "paper":"纸面估计能放下，尚未试排。"},
+      {"id":"read","title":"独立阅读检查","owner":"verify","state":"planned","check":"读者能说清参与人数和样本范围。","next":"收到匿名原件后独立回答。"}
+    ]},
+    {"id":"decision","title":"确认交付范围","owner":"lead","steps":[
+      {"id":"approve","title":"确认简报可以交给谁","owner":"lead","state":"blocked","check":"取得明确的交付范围与版本确认。","next":"等用户确认，仅限本地预览。"}
+    ]},
+    {"id":"followup","title":"后续访谈","owner":"lead","steps":[],"next":"确认是否需要周末样本，先不安排访谈。"}
+  ],
+  "notes":[
+    {"from":"method","ref":"口径记录第 2 条","text":"简报中并排写出登记次数与实际人数，读者可以直接核对。","targets":["wording","compose"],"decisions":{"wording":{"by":"editor","verdict":"keep","reason":"两种数字都能由原表复算。"}}},
+    {"from":"audience","ref":"范围讨论第 1 条","text":"考虑把所有读者的偏好画成比例图。","targets":["preference","draft","followup"],"decisions":{"preference":{"by":"editor","verdict":"drop","reason":"四份工作日样本不足以代表全部读者。"}}}
+  ]
+}

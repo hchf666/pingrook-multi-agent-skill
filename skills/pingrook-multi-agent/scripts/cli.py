@@ -13,18 +13,23 @@ from time import sleep, strftime
 
 from actions import BUILTIN
 from audit import describe, report, summary, verify
-from brief import text_brief
+from brief import cost_line, text_brief
 from contract import fields, read, require, string, validate
 from engine import Engine, clear_returned_draft, initial, record
 from peers import Pool
-from scope import validate_snapshot
+from scope import accepted_versions, validate_snapshot, verify_check_refs
 
 HOME = Path(__file__).resolve().parents[1]
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 SKILL_FILES = (
     "SKILL.md",
     "LICENSE",
     "__main__.py",
+    "board/index.html",
+    "board/pingrook.ico",
+    "board/board.css",
+    "board/board.js",
+    "examples/board.json",
     "examples/release.json",
     "examples/study.json",
     "examples/zh.json",
@@ -35,6 +40,7 @@ SKILL_FILES = (
     "examples/card-approved.json",
     "examples/card.py",
     "examples/solo.json",
+    "references/board.md",
     "references/shared-work.md",
     "references/operations.md",
     "examples/sample-only.json",
@@ -47,6 +53,8 @@ SKILL_FILES = (
     "references/timers.md",
     "scripts/actions.py",
     "scripts/audit.py",
+    "scripts/board.py",
+    "scripts/board_server.py",
     "scripts/brief.py",
     "scripts/cli.py",
     "scripts/contract.py",
@@ -54,6 +62,7 @@ SKILL_FILES = (
     "scripts/handover.py",
     "scripts/launch.py",
     "scripts/quality.py",
+    "scripts/review.py",
     "scripts/peers.py",
     "scripts/scope.py",
     "scripts/wake.py",
@@ -137,7 +146,8 @@ def execute(args):
             s = read(path)
             require(s["format"] == 1 and s["plugin"] == digest, "use same release and --plugin")
             verify(s)
-            validate_snapshot(s["config"], decisions)
+            validate_snapshot(s["config"], decisions, accepted_versions(s["jobs"]))
+            verify_check_refs(s["config"], s["events"], decisions)
             if s["status"] == "done":
                 print(summary(s))
                 return 0
@@ -237,7 +247,8 @@ def main():
             p.add_argument("folder", type=Path)
             p.add_argument("--more", type=int, default=0, help="increase call budget")
             p.add_argument(
-                "--clear", action="append", default=[], metavar="TASK", help="approve a held task"
+                "--clear", action="append", default=[], metavar="TASK",
+                help="release a configured hold or retry a held review with checks intact"
             )
             p.add_argument(
                 "--recover", action="store_true", help="retry after checking ambiguous effects"
@@ -253,7 +264,21 @@ def main():
         p.add_argument("--pause-after", type=int, help="pause at this round boundary")
         p.add_argument("--pace", default=0, type=float, help="seconds between rounds")
     for name in ("status", "brief", "trace", "verify"):
-        sub.add_parser(name).add_argument("folder", type=Path)
+        p = sub.add_parser(name)
+        p.add_argument("folder", type=Path)
+        if name == "brief":
+            p.add_argument("--cost", metavar="TASK",
+                           help="show calls, rework and elapsed time for one output and its inputs")
+    board = sub.add_parser("board", help="read-only stage view on loopback")
+    board.add_argument("source", nargs="?", type=Path, help="run folder or project JSON")
+    board.add_argument("--routes", type=Path, help="private directory for project chats")
+    board.add_argument("--port", type=int, default=0, help="local port (automatic by default)")
+    board.add_argument("--view", type=Path, help="trusted local compatible view directory")
+    choice = board.add_mutually_exclusive_group()
+    choice.add_argument("--open", action="store_true", help="open in the default browser")
+    choice.add_argument("--shortcut", type=Path, help="create a new Windows .lnk instead of serving")
+    demo = sub.add_parser("review-demo", help="read-only examples of review failures")
+    demo.add_argument("--zh", action="store_true")
     sub.add_parser("check").add_argument("config", type=Path)
     sub.add_parser("solo", help="read-only self-check for one small input").add_argument(
         "config", type=Path, nargs="?", default=HOME / "examples/solo.json"
@@ -261,7 +286,18 @@ def main():
     sub.add_parser("install").add_argument("parent", type=Path, help="your host's skills directory")
     args = parser.parse_args()
     try:
-        if args.cmd == "solo":
+        if args.cmd == "board":
+            from board_server import serve, shortcut
+
+            if args.shortcut:
+                shortcut(args)
+            else:
+                serve(args.source, args.routes, args.port, args.open, args.view)
+        elif args.cmd == "review-demo":
+            from review import demonstrate
+
+            demonstrate(args.zh)
+        elif args.cmd == "solo":
             solo(read(args.config))
         elif args.cmd == "check":
             validate(read(args.config))
@@ -287,6 +323,8 @@ def main():
                 print(f"OK  {verify(s)} matched pipe receipts")
             elif args.cmd == "brief":
                 verify(s)
+                if args.cost is not None:
+                    print(cost_line(s, args.cost))
                 for line in text_brief(s):
                     print(line)
             elif args.cmd == "trace":

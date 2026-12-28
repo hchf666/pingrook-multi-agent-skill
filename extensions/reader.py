@@ -32,8 +32,12 @@ def respond(op, ctx):
                 "decision": "revise",
                 "reason": "Preserve the high reading too.",
                 "change": "Include the median and the observed range.",
+                "expect": {"include": ["range="]},
             }
-        return {"decision": "accept", "reason": "Typical and extreme readings are visible."}
+        expected = f"median={median(samples):g}, range={min(samples)}..{max(samples)}"
+        if ctx["draft"].splitlines()[0] != expected:
+            return {"decision": "revise", "reason": "Recalculate both readings from the samples."}
+        return {"decision": "accept", "reason": "Both readings match the samples."}
     raise ValueError("bad operation")
 
 

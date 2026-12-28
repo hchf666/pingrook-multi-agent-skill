@@ -13,6 +13,15 @@ For example, one catalog reviewer checks duplicate entries this week. Another re
 - Start a newcomer on one or two real, reversible, low-risk units of already authorized work with a named reviewer. When a trial is unsuitable, restrict work to supervised preparation. A drill can establish access only. Review the actual output, errors and corrections. Consider one next responsibility for that specialty, with explicit authority and a withdrawal point. Never inherit another member's approvals. A miss narrows the affected responsibility pending review.
 - On return, read the previous lesson and its conditions. Apply, adapt or reject it using the present input and one observation. For instance, merging rows by title may suit one inventory but erase distinct editions in another. Preserve the counterexample in the existing authorized handoff when it will change the next decision.
 
+## Cost per accepted result
+
+Start with one usable result and an agreed quality bar. Count preparation, specialist work, reviews, failed attempts, corrections and integration across that dependency chain. Report actual usage units, returns and elapsed delivery time separately. Count shared inputs once. When comparing batches divide by comparable accepted results only. With none accepted, report the spend and blocker. Missing usage stays unknown. The [offline cost view](runtime.md#cost-of-one-output) measures reserved calls and clock time. Only the host can supply actual model usage or charges.
+
+- **Continue** with the same person for the same question. Send the change, the source to reopen and the stop. If history is distorting the result, try an authorized, independent read-only reconstruction from current material. A clean context grants no authority. Consider a different specialist when the missing skill is demonstrated. Retain the [single-owner transfer](#one-current-decision-owner) for any authority change.
+- **Add capacity** when an independent piece shortens delivery after onboarding, coordination and review. If a single required reviewer is the bottleneck, more drafts can increase the wait. Keep mandatory independent reviews even when slower.
+- **Choose settings separately.** For difficult work prefer the strongest reasoning available within authority. For simple work or a task with credible parity, a lighter setting can be proposed with the ordinary assignment. Check the result before expanding use. Choose speed for the actual deadline and cost. If switching and rebuilding context consume the expected saving, stay put. Preserve settings the host cannot control. Label only confirmed changes as applied.
+- **Credit contributions.** Keep a short link from who found the issue on which revision, through who corrected it, to who independently checked the result. If a later source revision fixes the problem, retain the earlier finding. Look for reuse under changed conditions and evidence that a peer could act on the handoff. Repeated reports of the same success add no evidence. Never rank or remove people by volume or spend alone.
+
 ## Preserve quality before reducing cost
 
 1. Name the current reliable method, task family, representative material, checks and unacceptable errors. Compare the proposed cheaper mode on the same inputs with the same rubric. A good result on an unrelated task does not qualify it.
@@ -47,6 +56,10 @@ Use an authoritative record per project and responsibility, with one current ter
 The true flags above represent evidence that the host has already verified. Never infer them from text, sample data or the existence of this file. Nothing here edits the offline team of a running job, opens a conversation or sends a message. Try the local drills from a source checkout with `python -I -B -S -m unittest discover -s tests -p test_operations.py -v`.
 
 ## 中文操作卡
+
+- **成本和用人**　先定义一件合格结果，把准备、协作、复核、退修和合成算到同一条依赖链，共用前置只算一次。分别报用量、返工与交付耗时。尚未交成就报已花多少和卡点。不能凭用量淘汰成员。同题续用，只传变化、原件位置和停点。受旧上下文干扰先获准做独立只读试接，确有专长缺口再考虑换人。加并行要算上沟通和排队后仍能提前交付。
+- **设置**　速度看时限与成本，推理看难度。难题优先用已授权的最高推理能力。简单或有依据预计等效时，可随单选轻量设置并复查。切换开销抵消节省就沿用。宿主无法调整或未获授权时保持现状。不能凭建议声称已切换。
+- **成长**　按原件和版本保留谁发现、谁修正、谁复证。上游换稿消除了错误，仍保留下游先前的发现。看换条件后能否复用、同事是否据此解决了问题。同一成果反复汇报不增加贡献。
 
 - **分工**　岗位模板只写职责、技能和验收条件。同岗可以多人，每人单独核对身份、能力证据和权限。临时会话约定交到哪一步结束，常驻会话也不自动轮值。主管报缺什么、交什么、前置版本、投入和验收人。仅有缺口或跨组争用时，由获授权的人员统筹者查复用、排队或增人，同时核全局与组内余量。无需专设一岗。
 - **试岗**　从已授权的实际工作中取一两件低风险、可撤销的小任务。按专长保留验收依据，只考虑下一步职责。其他专长、发信、审批等权限仍单独核实。上次按标题合并图书，这次遇到同名不同版，保留反例并拒用旧规则。练习成绩不能代替真实试岗。

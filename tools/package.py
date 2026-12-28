@@ -17,7 +17,7 @@ PUBLIC = """
 pingrook.py pyproject.toml
 docs/chat.png docs/chat-zh.png docs/flight.png docs/github.json docs/extensions.md docs/install.md docs/notes.md
 extensions/bridge.py extensions/reader.py extensions/field.json
-tests/test_system.py tests/test_release.py tests/test_wake.py tests/test_operations.py
+tests/test_system.py tests/test_release.py tests/test_wake.py tests/test_operations.py tests/test_board.py
 tools/discovery.py tools/package.py
 """.split()
 
@@ -39,7 +39,7 @@ def check():
                 dest = (file.parent / target.partition("#")[0]).resolve()
                 if dest not in entries and dest != SKILL:
                     raise ValueError(f"link from {file.name} leaves package: {target}")
-        if file.suffix != ".png":
+        if file.suffix not in (".png", ".ico"):
             data = file.read_text(encoding="utf-8")
             if re.search(r"(?i)(?:[a-z]:)?[\\/](?:users|home)[\\/][a-z0-9_]+", data):
                 raise ValueError(f"personal path in {file.name}")

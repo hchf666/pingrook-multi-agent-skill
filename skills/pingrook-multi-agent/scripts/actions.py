@@ -1,10 +1,12 @@
 """Offline reference skills and actor-local extension points."""
 
+from copy import deepcopy
 from importlib.util import module_from_spec, spec_from_file_location
 from math import isfinite
 from statistics import fmean
 
-from contract import check_notes, fields, require, string
+from contract import check_notes, require, string
+from review import review_issue
 
 
 def lines(ctx):
@@ -117,7 +119,7 @@ class Actions:
             require("work" in permissions and key in self.profile["skills"], "work denied")
             result = string(self.skills[key](ctx), 12000)
             if key in BUILTIN:
-                for item in ctx["discussion"]:
+                for item in ctx["discussion"][ctx.get("discussion_start", 0):]:
                     if item.get("reply"):
                         result += "\n" + item["reply"]
             return string(result, 16000)
@@ -130,14 +132,13 @@ class Actions:
             return string(getattr(self.plugin, "answer", answer)(ctx))
         if op == "review":
             require("review" in permissions, "review denied")
-            result = getattr(self.plugin, "review", review)(ctx)
-            fields(result, ["decision", "reason"], ["change"])
-            require(result["decision"] in ("accept", "revise", "hold"), "invalid decision")
-            string(result["reason"])
-            if "change" in result:
-                require(result["decision"] == "revise", "change requires revision")
-                string(result["change"])
+            handler = getattr(self.plugin, "review", review)
+            result = handler(deepcopy(ctx)) if handler is not review else review(ctx)
+            issue = review_issue(result, ctx["history"], ctx["attempt"], ctx["draft"],
+                                 ctx["project"]["locale"] == "zh")
             if result["decision"] == "accept" and ctx["missing"]:
                 return review(ctx)
+            if issue:
+                return {"decision": "hold", "reason": issue}
             return result
         raise ValueError("unknown action")

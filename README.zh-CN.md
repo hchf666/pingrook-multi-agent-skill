@@ -62,9 +62,21 @@
 
 独立身份、原生发信和定时运行由宿主提供。修改检查间隔会复用同一计划。跨窗授权按发件窗口分别确认，定时不会扩大权限。本地定时任务需要设备和应用可用。[定时能力与边界](skills/pingrook-multi-agent/references/timers.md) · [更多对话操作](skills/pingrook-multi-agent/references/chat.md)
 
+## 在工作台看阶段
+
+> 用 $pingrook-multi-agent。保留现有计划和手改的工作台。把每个阶段拆到可以单独验收的步骤，没拆的单列。开启阶段工作台，显示当前负责人、依据和下一步。先让我审核方案。
+
+工作台默认关闭。首次启动表只在对话里。选用并批准后，主对话优先复用本项目已有记录。点击阶段或步骤可预览启动语，复制后在负责人的对话里核对再发送。
+
+试试在示例的「核对样本与结论」中筛选「已选方向」，再换成「明确批准」。喜欢一个方向，还没同意投入。要让其他人据此开工前，可以先请主对话[提一个最小验证](skills/pingrook-multi-agent/references/approvals.md#one-small-check)，说清问题、代价和停止点。明确批准后才做，原任务里保留实测和仍未证实的部分。
+
+用 Python 3.10+ 在源码目录运行 `python pingrook.py board --open` 看虚构示例。已有离线运行目录可用 `python pingrook.py board runs/first --open`。Windows 用 `python pingrook.py board --shortcut "信鸦工作台.lnk"` 创建带信鸦图标的示例快捷方式。[接入自己的项目、保留手改与跳转设置](skills/pingrook-multi-agent/references/board.md)
+
 ## 没有密钥也能跑
 
-解压完整仓库，在根目录打开终端。需要 Python 3.10 以上版本，使用标准库。输出目录须为新目录。
+解压完整仓库，在根目录打开终端。需要 Python 3.10 以上版本，使用标准库。生成报告时请选新目录。
+
+**改成只报末班船，原来的两班时刻还能过审吗？** 试试 `python pingrook.py review-demo --zh`。再看看标题提前暗示答案、加长站名把时间挤掉，会怎样影响验收。[这三个例子](skills/pingrook-multi-agent/references/feedback.md#review-evidence)只做本地演示，不写运行记录，也没有真人参与。
 
 **想体验上图的核数场景，先运行这一行。**
 
@@ -107,6 +119,8 @@ python pingrook.py verify runs/cut
 暂停时先冻结新工作，指令逐级下发，4 名下级逐一回执。恢复后会换进程号，原问题 ID 保留，测试员接着回答。缺少回执会显示未确认。也可以加 `--pace 0.4`，在终端按 Ctrl+C。
 
 运行 `brief` 时，第二稿作者正在等测试员回答。还能看到本轮 4 份停机回执。恢复后再运行同一条 `brief`，对照问题和答复编号。这个命令只读取记录，不唤醒团队。想限制某件任务能问谁，给它加 `"peers": ["tester"]`。省略时沿用原角色权限，空列表关闭横向联系。[配置说明](skills/pingrook-multi-agent/references/runtime.md)
+
+想知道这份简报从准备到交付花了多少，运行 `python pingrook.py brief runs/cut --cost brief`。可以看到前置任务、调用次数、返工和含等待的耗时。最后一个 `brief` 是任务编号，换成 `notes` 就只查撰稿这一步。[统计口径](skills/pingrook-multi-agent/references/runtime.md#cost-of-one-output)
 
 ## 换成你的项目
 

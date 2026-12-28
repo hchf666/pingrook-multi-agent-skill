@@ -8,6 +8,25 @@ If one authorized person can complete and check a small task and no independent 
 
 For a shared result, describe each responsibility by the decision it owns, a tool or skill actually available to its owner, and the error it can catch. A contributor can cover several compatible responsibilities. An author cannot provide their own independent review. Two people repeating the same check may supply replication but leave a different skill uncovered. Report that gap.
 
+## Who decides
+
+- **Progress.** Let an authorized observer inspect the existing entry. A status query needs a factual answer. It does not request a decision, trigger a wake-up or create another approval step.
+- **Interface.** Within the agreement, the provider and consumer compare the exact revision and one representative result directly. Check the field, unit, order or behavior the next task actually needs. Close a resolved mismatch there. Use only [permitted communication routes](host.md).
+- **Specialty.** The designated specialist lead chooses the method within delegated bounds. Record dissent and the evidence. A shared edit goes to the authorized integrator. A review role conveys no write access.
+- **Conflict.** Hold the affected portion and its dependents. Continue unrelated authorized work. Bring a changed goal, permission or resource need, or an unresolved trade-off between groups to the relevant decision holder. Include the smallest concrete conflict, options and effects. Honor any decision already reserved by the user.
+
+An affected contributor may appeal directly through an authorized route. A stop takes effect immediately without a chain of approvals. Preserve independent first judgments before sharing interpretations. If a route is missing, report the gap. Never impersonate a sender, widen a peer list or bypass a formal gateway.
+
+**按事项决定**　能看到进度的人可直接查当前记录。查进度无需请示，也不唤醒成员。谁交付、谁使用，就在原范围内直接对版本、单位和实际结果。专业方法由获授权的负责人判断，合入共用成果须有相应写权。分歧只暂停相关部分及下游。目标、权限、资源变化或跨组难以取舍时才提交有权者。用户保留的决定、直接申诉、紧急停止、独立首判和原通信边界继续有效。
+
+## When an input changes
+
+Keep one current entry with the source revision, acceptance receipt, actual artifact, applicable scope, limits and the person responsible for the next action. A new dependency may appear after work starts. Identify the existing tasks that would consume it. Let only the affected, permitted authors and current reviewers see the same evidence at their point of work. If a change must reach an active recipient, the actual sender uses the authorized native route. A visible update cannot prove receipt. Avoid repeated notifications for an unchanged record.
+
+At use, check the current task, authority and stop state again. Open the accepted result and compare it with what will actually be consumed, even when version labels match. A return, withdrawal, changed evidence, missing receipt or mismatched content holds the affected use. Preserve prior work for comparison. Ask the provider and consumer to reconcile it. Record the authorized resolution and recheck before continuing. Evidence alone cannot approve further work. During a freeze suppress new work and handoff actions. Before blind reveal, withhold identities, links, outcomes and identifying metadata. Use only the separately approved anonymous material.
+
+**接续例子**　报名简报的作者和核验员需要同一份去重结果。工作中新增了“只含工作日”的限制，交付方直接给相关人同一份现行依据、适用范围和未证项。先看双方实收，再打开将要引用的数据。稿次相同但表内多了周末数据，也要停下相关引用。先核准新口径再续，其他章节照常。未揭示的匿名读者只收事先核过的匿名材料。停工时不派新活。数据相符不代表可多花预算或发布。
+
 ## Work on the same version
 
 1. Name the final assembler and the reviewer with decision authority. Assembly alone grants no authority to approve, contact new people, publish or change scope.
@@ -15,6 +34,12 @@ For a shared result, describe each responsibility by the decision it owns, a too
 3. Each neighbor checks what the other supplied against the common question. Either can return a conflict to the relevant author via an [authorized direct route](host.md). Include the version, observation, consequence, and smallest check that could resolve it. Let the author correct, challenge or explain the trade-off. A handoff can go back in either direction. Avoid a cycle of task prerequisites.
 4. The assembler combines only compatible revisions. Return the same combined sample to the affected people for a final check. Preserve a failed observation or disagreement. A reply about an older version does not cover the current one. Reopen only the affected parts, observe the revision budget and stop if a check is unavailable.
 5. Verify [the approved scope](approvals.md) at each handoff. Send the checked result through the designated gateway. Report what remains untested.
+
+## Check what the user actually receives
+
+Pick the assumption most likely to make the result unusable. Within approved bounds, try the smallest case that could disprove it. For a consequential shared result, have a non-author inspect the exact assembled revision through the intended delivery surface. Check whether the user can complete the task. A successful connection proves delivery. Passing field checks can still leave an unusable export. If clarity, feel or preference matters, seek the corresponding observation and preserve any disagreement. Automated checks alone leave that judgment open.
+
+Before recommending repetition, test a finished sample in a materially different allowed condition. State which variable changed, what survived, what failed and what it cost. A broader rollout still needs its own applicable permission. A one-off correction needs no rollout study.
 
 ## 中文操作卡
 
@@ -46,6 +71,14 @@ python pingrook.py verify runs/card
 Open `runs/card/review.html`. Compare the two `challenge` messages, replies and final `ask` messages. This example uses rules, versioned text and real process pipes. It checks a fixed problem with the plugin. It does not assess arbitrary skill quality, grant permissions or publish the result.
 
 打开回放看两条反向质疑、两位作者各自的改稿和两条针对同一合成稿的复核。原稿里“3”缺单位，“3 人”把重复到访也算成了新人。结果应为“3 次到访，2 位访客”。另选新目录，去掉 `--decisions` 再运行第一行，预期退出码为 2，样稿没有获得演练授权，任务不会发出。
+
+### When both fields pass
+
+For a fixed-width plain-text export the two fields become `3 visits / 2 people`. Both people can approve the counts and units while the last letter disappears in a narrower export. The independent reviewer reads the actual exported line. With compact spacing, `3 visits/2 people` fits. Nothing here establishes which spacing a human prefers.
+
+From the source root run `python -m unittest discover -s tests -p test_system.py -k changed_conditions`. This offline drill tries the original width, a narrower failure, a compact correction and another width. Each case has a separate fictional sample scope. Both neighboring checks pass in the failing case. Final review holds the clipped line.
+
+先挑最可能让成品失去用途的假设。沿用到访卡例子，两个字段分别正确，导出窄行却截掉了末字母。独立验收人检查读者真正拿到的那一行，退回受影响的交件。调整间隔后在原条件复查，再换宽度试一次。程序只证实字符是否完整。真人能否一眼看清、偏好哪种间隔，仍要另取证。单次小修无须额外扩展实验。
 
 ## Rehearse a small task · 单人自检
 

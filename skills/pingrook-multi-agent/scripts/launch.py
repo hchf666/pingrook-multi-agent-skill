@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 
 from contract import require
 
-OPTIONS = frozenset({"budget", "trial", "handover", "digest"})
+OPTIONS = frozenset({"budget", "trial", "handover", "digest", "board", "validation"})
 
 
 @dataclass(frozen=True)

@@ -17,6 +17,64 @@ from launch import LaunchReview, Team, suggest  # noqa: E402
 from quality import Evaluation, Trial, quality_action, ready_for_review  # noqa: E402
 
 
+class Evidence(unittest.TestCase):
+    def test_recheck_exposure_and_independence_are_separate(self):
+        from review import reading_basis
+
+        clean = dict(independent=True, screened=True, seen=False, tipped=False)
+        self.assertEqual(reading_basis(**clean), "first_read_eligible")
+        for field in clean:
+            self.assertEqual(reading_basis(**dict(clean, **{field: None})), "unverified")
+        for field in ("tipped", "seen"):
+            self.assertEqual(reading_basis(**dict(clean, **{field: True})), "informed")
+        self.assertEqual(reading_basis(**dict(clean, independent=False)), "self_check")
+        self.assertEqual(reading_basis(**dict(clean, screened=1)), "unverified")
+
+    def test_recheck_changed_terms_replacement_and_weak_checks(self):
+        from review import review_issue
+
+        old = "B 11:20 18:40"
+        changed = dict(attempt=1, draft=old, decision="revise", change="Only the last ferry",
+                       expect=dict(include=["18:40"], exclude=["11:20"]))
+        accept = dict(decision="accept", reason="Checked")
+        self.assertIn("fails", review_issue(accept, [changed], 2, old + "!"))
+        self.assertIn("fails", review_issue(accept, [changed], 2, "B"))
+        self.assertIsNone(review_issue(accept, [changed], 2, "B 18:40"))
+        weak = dict(changed, expect=dict(include=["B"]))
+        self.assertIn("prior draft", review_issue(accept, [weak], 2, old + "!"))
+        ordinary = dict(attempt=2, draft="B", decision="revise", reason="Please retry")
+        self.assertIn("fails", review_issue(accept, [changed, ordinary], 3, "B 11:20"))
+        new = dict(ordinary, change="Only first ferry", expect=dict(include=["11:20"]))
+        self.assertIsNone(review_issue(accept, [changed, new], 3, "B 11:20"))
+
+    def test_recheck_bad_contracts_fail_closed(self):
+        from review import review_issue
+
+        revise = dict(decision="revise", reason="Update", change="Last departure")
+        accept = dict(decision="accept", reason="Checked")
+        for invalid in (None, {}, {"exclude": []}, {"extra": ["x"]}, {"include": "y"},
+                        {"exclude": [" "]}, {"include": ["B"], "exclude": ["B"]}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                review_issue(dict(revise, expect=invalid), [], 1, "B")
+        for invalid in (dict(accept, expect={"include": ["B"]}), dict(accept, reuse="v1"),
+                        dict(revise, reuse="v1"), dict(accept, change="Other")):
+            with self.assertRaises(ValueError):
+                review_issue(invalid, [], 1, "B")
+        with self.assertRaises(ValueError):
+            review_issue(dict(accept, reuse=" "), [dict(revise, draft="B")], 2, "B")
+
+    def test_recheck_both_actual_readings_in_extension(self):
+        from importlib.util import module_from_spec, spec_from_file_location
+
+        spec = spec_from_file_location("reader", BASE.parents[1] / "extensions" / "reader.py")
+        reader = module_from_spec(spec)
+        spec.loader.exec_module(reader)
+        ctx = {"task": {"input": [3, 4, 90]}, "draft": "median=4, range=3..9"}
+        self.assertEqual(reader.respond("review", ctx)["decision"], "revise")
+        ctx["draft"] = "median=4, range=3..90"
+        self.assertEqual(reader.respond("review", ctx)["decision"], "accept")
+
+
 class Launch(unittest.TestCase):
     def test_first_use_asks_for_goal_then_waits_even_for_zero_staff(self):
         lead = LaunchReview(project_lead=True)
@@ -145,6 +203,17 @@ class Quality(unittest.TestCase):
         self.assertEqual(quality_action(baseline, missed, critical), "keep_baseline")
         self.assertEqual(quality_action(baseline, missed, critical, in_use=True),
                          "restore_and_recheck")
+
+    def test_automated_success_cannot_substitute_for_a_required_reader_check(self):
+        known = Evaluation("timetable", "night", "legibility",
+                           {"opens": True, "all_stops": True, "reader_finds_last_train": True})
+        critical = {"reader_finds_last_train"}
+        for results in ({"opens": True, "all_stops": True},
+                        dict(known.results, reader_finds_last_train=False)):
+            candidate = replace(known, results=results)
+            self.assertEqual(quality_action(known, candidate, critical), "keep_baseline")
+            self.assertEqual(quality_action(known, candidate, critical, in_use=True),
+                             "restore_and_recheck")
 
 
 class Handover(unittest.TestCase):

@@ -6,6 +6,14 @@ Use `python pingrook.py` in the full repository or `python /path/to/pingrook-mul
 
 Run `python pingrook.py solo` for a local count or `python pingrook.py solo FILE` with a small JSON object containing only `goal`, `skill`, `input` and `expected`. Use a nonempty list of up to 1,000 rows with `counts`, `lines` or `mean`. The command prints the output and exits 1 if it differs from the expected string. It has no plugin, team, messaging, state or approval options. Keep sensitive material off the terminal. See [single and shared examples](shared-work.md).
 
+## Changed briefs
+
+Use `review-demo` or `review-demo --zh` for a [read-only walk-through](feedback.md#review-evidence). In a run, an ordinary `revise` leaves the brief intact. When a reviewer returns `revise` with a replacement `change`, the runner checks future acceptances against the submitted text at that change. It pauses the run on an unexplained replay, ignoring outer whitespace. Inspect the latest `revise` and `hold` in `review.html`. Check the actual result with the recipient. A reviewer may cite a matching decision or direct comparison in `reuse` for an unchanged result. No extra approval or permission is inferred.
+
+Optional `expect` on that change adds literal `include` and `exclude` lists. A failing submission or a new check that admits both different drafts also pauses the run. Without those lists, a changed string can still pass weak checks. Semantic review stays with the reviewer. A cleared review hold retries that reviewer with the same rules and plugin. A plugin that always votes yes will stop again. Fix the adapter in a fresh authorized run if needed. Keep old logs intact. A previously accepted unexplained replay can fail the stricter verification.
+
+改题后可在原退修消息加 `"expect":{"include":["18:40"],"exclude":["11:20"]}`。程序会在评审人准备通过时检查新稿，也用相同条件反查旧稿。未设置时只额外识别原样交回。确实适用的原件可由评审人在同一次通过消息用 `reuse` 写明沿用依据。原有硬性条件仍有效。遇到评审暂停，先看报告里的退修和搁置记录。`resume 目录 --plugin 原插件 --clear 任务编号` 会重跑评审，不能强行通过。请勿反复重试同一个无条件放行的插件。
+
 ## Project file
 
 This is an independent offline rehearsal format. [Live setup](chat.md#first-use) stays entirely in the conversation. Never export it into a run configuration.
@@ -44,6 +52,16 @@ For a secondary task use `"optional": true`. The runner defers it if the remaini
 
 组内并发按实际执行者归属计算，含组长和下级，嵌套限制同时生效。用 `pins` 指定前置稿次，和用户批准的方案版本分开检查。用 `optional` 标次要任务，额度不足时保留待办。跨项目配额、用人和接班见[操作卡](operations.md)。
 
+### Current inputs
+
+For tasks with `needs`, the offline worker receives the actual `dependencies` and a corresponding `input_evidence` map. The assigned author and current reviewer can compare the same accepted revision, receipt number and scope. For a gated source this includes its proposal version, stage and stop. A supported check adds the exact question, observation, source reference and unknowns. Peer replies receive neither map. No new participants or messages are created.
+
+If a supported result is replaced after a consumer was assigned, a resume pauses that use and its dependent work, even when the new verdict is also positive. Inspect `brief RUN` or the board. Reconcile the actual result and authority at the source. Resume the old work only if its original basis remains valid. A changed basis calls for a separately authorized new run with updated inputs. Never edit a checkpoint or relabel a replacement to make it pass. The task graph is fixed for an offline run. New live conditions follow [the handoff procedure](shared-work.md#when-an-input-changes).
+
+The optional read-only [scope helper](../scripts/scope.py) exposes `input_view(state, key, recipient, actual, authorized=..., frozen=..., blind=...)` for a trusted adapter using a verified runner state. Supply the actual text by dependency ID. Verify the identity, ability to see these exact fields and current state before each use. Defaults hide all data. Unrelated or blind recipients get `hidden`. Paused, incomplete, stale or different inputs return `hold`. A `matched` view only describes inputs. The adapter still checks authority and the original source. A local operator with access to the run folder can read the trace. Never use that folder, the operator board or the offline worker environment as a blind-review sandbox.
+
+**接续核验**　前置正文和依据一起交给实际作者及当前验收人，临时答疑者不随问题收到这些资料。检查同稿次的实际内容。证据换了即使结论仍为通过，也先停受影响的任务和下游。原有全局停机与 `hold` 不变。演练只在启动和恢复时读取决定，不能监听外部变化。真实匿名审阅须由宿主另行隔离。可在源码目录运行 `python -m unittest discover -s tests -p test_system.py -k input_view -k input_evidence -k new_evidence`。
+
 ### Scoped decisions
 
 For costly work, optional `plans` and task-level `plan` references keep a sample and production separate. Use [the catalog rehearsal](approvals.md) to test `--decisions`, partial progress and resuming at a handoff. A local scope check holds affected tasks and their consumers while other work proceeds. The existing `hold` flag remains a whole-run safety stop. The runner does not infer plans for legacy configurations.
@@ -77,6 +95,14 @@ Use `brief RUN` for a read-only, consistency-checked snapshot. It neither starts
 The report displays a submitted version only with its own author receipt. Pending revisions have history links but no current body. A supervisor forwarding a received version keeps that version visible. At the revision cap the last rejected submission goes to history and the counter stops. Worker receipts record delivery. They cannot establish a human read or approval.
 
 用 `brief RUN` 看谁在等谁。暂停中只数本轮停机回执，恢复后按原问题编号查答复。点击 `review.html` 顶部的人名和编号，分别看对话和记录。退修后，旧稿可从“历史稿”点开。新版收到自己的交稿回执才显示正文。它只读上次保存的状态，不发催办，不替你确认外部动作。
+
+### Cost of one output
+
+After the release rehearsal, run `python pingrook.py brief runs/cut --cost brief`. The final `brief` is the task ID. Use `--cost notes` for just the author's task. Without this flag the normal handoff stays short.
+
+The read-only line follows declared `needs` recursively, counts a shared input once and includes all reserved calls for planning, work, answers and review. Calls after a return on the returned task are a subset of that total. Wall time runs from the first assignment in the chain to the target's final internal receipt, including waits and pauses. Pending work stops at the last saved event. A missing or inconsistent clock displays `?`. A separate run-wide summary follows. Do not sum overlapping output lines. No model price, staffing score, user approval or quality verdict is inferred.
+
+按任务看成本时，把最后一个参数换成目标任务编号。统计该项及全部声明的前置，返工调用已包含在总数中。含等待的时间从最早派单算到内部验收，未交件只算到存档。内部验收仍须与当前授权、真实使用效果分开判断。没有记录的沟通、人力和付费调用不作估算。
 
 | Exit | Interpretation and next step |
 | --- | --- |

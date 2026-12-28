@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pingrook · 信鸦</title>
+<link rel="icon" href="pingrook.ico">
+<link rel="stylesheet" href="board.css">
+<script defer src="board.js"></script>
+</head>
+<body>
+<header><div class="frame row">
+  <img src="pingrook.ico" width="42" height="42" alt="">
+  <strong>Pingrook</strong><span id="brand">信鸦工作台</span>
+  <span id="mode"></span>
+  <button id="poll" title="Refresh" aria-label="Refresh"><span id="sync">•••</span> ↻</button>
+</div></header>
+<main class="frame">
+<div id="warn" role="alert" hidden></div>
+<div id="pending" hidden><span id="notice" role="status"></span> <button id="apply"></button></div>
+<section id="process" hidden aria-label="Project progress">
+ <div id="hero"></div>
+ <div id="stageTrack"></div><div id="launchStage"></div>
+ <p id="launchNotice" class="info-line" role="status" hidden></p>
+ <div id="stageBody"></div>
+</section>
+</main>
+<footer class="frame" id="footer"></footer>
+</body></html>

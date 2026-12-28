@@ -97,10 +97,17 @@ def check_notes(notes, team, owner, peers=None):
 
 
 def validate_plan(plan):
-    fields(plan, ["project", "item", "version", "stage", "scope", "effort", "stop", "lead"])
+    fields(plan, ["project", "item", "version", "stage", "scope", "effort", "stop", "lead"],
+           ["question"])
     for value in plan.values():
         string(value)
     require(plan["stage"] in ("sample", "production"), "unknown plan stage")
+    require("question" not in plan or plan["stage"] == "sample", "a check requires a sample plan")
+
+
+def revision_limit(c, task):
+    plan = c.get("plans", {}).get(task.get("plan"), {})
+    return 0 if "question" in plan else c["limits"]["revisions"]
 
 
 def validate(c):
@@ -194,6 +201,10 @@ def validate(c):
             require(set(strings(t["peers"])) <= team.keys() - {i}, f"invalid peers for {k}")
         check_notes(t.get("consult", []), team, i, t.get("peers"))
         require(len(json.dumps(t["input"], allow_nan=False)) < 250000, "input too large")
+    for name, plan in plans.items():
+        if "question" in plan:
+            require(sum(t.get("plan") == name for t in tasks.values()) == 1,
+                    "one check must cover exactly one task")
     for key, task in tasks.items():
         if not task.get("optional"):
             require(

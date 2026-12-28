@@ -1,7 +1,10 @@
 """Read-only handover from the current checkpoint. Never wakes a participant."""
 
-from contract import root
-from scope import accepted_versions, blocked, latest, mismatch
+from datetime import datetime
+
+from contract import require, root
+from review import hold_label
+from scope import current_blocks, latest, mismatch
 
 
 def awaiting_submission(job, owner):
@@ -18,7 +21,7 @@ def brief(s):
     ids = {e["id"]: e["seq"] for e in s["events"] if "id" in e}
     current = [e for e in s["events"] if e["session"] == s["session"]]
     decisions = latest(current)
-    waiting = blocked(c, decisions, accepted_versions(s["jobs"]))
+    waiting = current_blocks(s)
 
     if any(e["kind"] == "freeze" for e in current):
         expected = set(team) - {root(c)}
@@ -43,6 +46,12 @@ def brief(s):
             f"{plan_id} / {plan['item']} · {plan['version']} · {plan['stage']} · {status}"
             f" · {plan['scope']} · {plan['effort']} · {plan['stop']}"
         )
+        if "question" in plan:
+            line += " · " + plan["question"]
+            result = (entry or {}).get("result")
+            if result:
+                line += (f" · {result['task']} v{result['rev']} · {result['verdict']} ({result['ref']})"
+                         f" · {result['observed']} · " + ("未证 " if zh else "Unverified ") + result["unknown"])
         yield (line, None, None)
 
     replies = {e["reply_to"]: e for e in s["events"] if e["kind"] == "answer"}
@@ -55,7 +64,9 @@ def brief(s):
         if j["attempt"] > 1 and awaiting_submission(j, task["owner"]):
             prefix += "新版待交 · " if zh else "Awaiting submission · "
         ref = ids.get(j.get("reference"))
-        if phase == "held" or (task.get("hold") and key not in s["cleared"]):
+        if phase == "held":
+            yield (prefix + hold_label(j, zh) + " · ", j["reviewer"], ref)
+        elif task.get("hold") and key not in s["cleared"]:
             yield (prefix + ("等待批准" if zh else "Approval required"), None, ref)
         elif phase == "exhausted":
             yield (prefix + ("达到退修上限 " if zh else "Revision cap "), task["owner"], ref)
@@ -96,6 +107,66 @@ def caption(c, who):
     if who and c.get("locale") == "zh":
         return f"{c['team'][who]['role']} ({who})"
     return who or ""
+
+
+def elapsed(events):
+    """Return wall time including waits. Older or inconsistent clocks stay unknown."""
+    start = previous = None
+    try:
+        for event in events:
+            stamp = datetime.fromisoformat(event["at"])
+            if stamp.tzinfo is None or (previous is not None and stamp < previous):
+                return None
+            start = start or stamp
+            previous = stamp
+    except (ValueError, KeyError, TypeError, OverflowError):
+        return None
+    return (previous - start).total_seconds() if start else None
+
+
+def cost_line(s, target):
+    """One verified checkpoint, one output and the union of its declared prerequisites."""
+    c = s["config"]
+    tasks = c["tasks"]
+    require(target in tasks, "unknown cost target")
+    chain, stack = set(), [target]
+    while stack:
+        key = stack.pop()
+        if key not in chain:
+            chain.add(key)
+            stack.extend(tasks[key].get("needs", []))
+
+    events = s["events"]
+    start, end = None, len(events)
+    calls = returns = rework = 0
+    revised = set()
+    reviewer = tasks[target].get("accept_at", root(c))
+    for index, e in enumerate(events):
+        kind, key = e["kind"], e.get("task")
+        if kind == "batch":
+            for name, _ in e["calls"].values():
+                if name in chain:
+                    calls += 1
+                    rework += name in revised
+        elif key in chain:
+            if kind == "assign" and start is None:
+                start = index
+            elif kind == "revise":
+                returns += 1
+                revised.add(key)
+            elif kind == "accept" and key == target and e["sender"] == reviewer:
+                end = index + 1
+                break
+    seconds = elapsed(events[start:end]) if start is not None else None
+    span = f"{seconds:.3f}s" if seconds is not None else "?"
+    accepted = s["jobs"][target]["phase"] == "done"
+    if c.get("locale") == "zh":
+        status = "内部验收" if accepted else "未验收，累计至存档"
+        return (f"{target} · {status} · 含前置共 {len(chain)} 项 · 预留 {calls} 次调用"
+                f" · 退修 {returns} 次，返工调用 {rework} 次 · 含等待耗时 {span}")
+    status = "internally accepted" if accepted else "not accepted, through checkpoint"
+    return (f"{target} · {status} · tasks incl. inputs {len(chain)} · calls reserved {calls}"
+            f" · returns {returns} · rework calls {rework} · elapsed incl. waits {span}")
 
 
 def text_brief(s):

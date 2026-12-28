@@ -58,9 +58,19 @@ Try “Keep both contributors reporting directly to you. At most two active. Onl
 
 The host provides the identities, tools and permission checks. For local work keep the device and app available. [Supervisor scheduling and limitations](skills/pingrook-multi-agent/references/timers.md)
 
+## See stages in the optional local board
+
+Filter the example by direction chosen, then by explicit approval. Internal review counts toward progress. Choosing a direction grants no authority to start. Before others rely on an assumption, you can ask for [one small check](skills/pingrook-multi-agent/references/approvals.md#one-small-check) with a cost limit and a stop.
+
+Ask the lead to preserve existing plans and reviews, propose verifiable steps and enable the board after approval. The first-use table stays in chat. Run `python pingrook.py board --open` for a fictional example or `python pingrook.py board runs/first --open` for an existing run. Inspect evidence, revisit early suggestions and preview prompts before you copy and send them yourself. [Project records, shortcuts and custom views](skills/pingrook-multi-agent/references/board.md)
+
 ## Try the offline demo
 
-Use Python 3.10+ from the repository root. No pip, network or API key. Pick a new output directory.
+Use Python 3.10+ from the repository root. No pip, network or API key.
+
+**Can an old answer pass a new question?** Run `python pingrook.py review-demo`. A ferry sign still shows two departures after the editor asked for only the last one. Try the [three checks](skills/pingrook-multi-agent/references/feedback.md#review-evidence) for a stale answer, a leading title and a clipped time. This read-only example uses no live readers.
+
+To see messages between processes, pick a new output directory.
 
 ```sh
 python pingrook.py demo release --out runs/first
@@ -94,6 +104,8 @@ python pingrook.py verify runs/cut
 The first command deliberately exits **2**. Run the lines separately. See the writer's open question and four stop acknowledgements. After resume, a new set of processes completes the same conversation. A missing acknowledgement leaves the run unconfirmed. Try `--pace 0.4` and Ctrl+C for a manual pause.
 
 Run `brief` again after resume to match the tester's reply with the original question. This read-only view never wakes a worker. Add `"peers": ["tester"]` to the `notes` task to restrict the author's peer contacts. Omit the list to retain role permissions or use an empty list to close peer routes. [Runtime guide](skills/pingrook-multi-agent/references/runtime.md)
+
+Run `python pingrook.py brief runs/cut --cost brief` to see what the completed note took, including its inputs, checks, rework and elapsed time. [What the counts mean](skills/pingrook-multi-agent/references/runtime.md#cost-of-one-output)
 
 ## Change the team, keep the engine
 

@@ -45,7 +45,7 @@ Only the project lead opens setup. A member, including a supervisor, follows the
 1. Goal and deliverable / 目标与交付 — say what the user will receive and how to check it.
 2. Team and concurrency / 人数与并发 — staff excluding the lead, plus this lead, total and maximum active simultaneously. Include group leads among staff and count the project lead against the active cap when working. Distinguish existing participants from requested new conversations.
 3. Responsibilities / 分工与结构 — direct, grouped or custom. Name who checks what and who decides. Explain the key tradeoff for this task.
-4. Options / 可选功能 — mark each on, off, unverified or unavailable. Offer delegated decisions for group work, budget tracking for costly work, trials for newcomers, handover for long work and review summaries for many submissions. Explain any limitation and suggest a feasible alternative for review. Optional tracking never removes hard limits. Required review, scope, privacy, per-sender permission and stop handling cannot be disabled. Timers require a separate explicit request.
+4. Options / 可选功能 — mark each on, off, unverified or unavailable. Offer delegated decisions for group work, budget tracking for costly work, trials for newcomers, handover for long work, review summaries for many submissions and an optional [stage board](board.md) for tracking work. Keep the board off unless selected. Explain any limitation and suggest a feasible alternative for review. Optional tracking never removes hard limits. Required review, scope, privacy, per-sender permission and stop handling cannot be disabled. Timers require a separate explicit request.
 5. Limits / 预算或停止条件 — use any stated limit, boundary or stopping point. Suggest a safe endpoint when none was specified. Never assume new spending.
 6. Open choices / 待确认项 — show only unresolved choices or say only final approval is pending. Separate a missing capability from an approval the user can give.
 
@@ -56,6 +56,10 @@ Only the project lead opens setup. A member, including a supervisor, follows the
 首次只在主对话中说明推荐理由，展示六行启动表。轻量直连、分组和自选都可选。分级决策、预算跟踪、试岗、交班、审阅汇总逐项写明开、关、待核或不支持。只问尚未确定的事。用户说「行，但去掉主管」时，重新核算人数与并发，更新表格后再请审核。明确同意最新表格前，零招人、零派工、零执行。沿用同项目已核实的偏好，未改的已批准安排无需反复确认。启动表仅在会话中显示，不另存副本，不要求填文件。
 
 For adapter authors, [launch.py](../scripts/launch.py) offers optional in-memory checks. No need to run code during a conversation. A host can use `suggest` with abstract work types and confirmed preferences in memory. Supply only verified capabilities to `Team.missing`. Create one `LaunchReview` per launch. Mark `displayed` only after showing the proposal. Set `resolved` when only approval remains, and `supported` when the proposed actions are feasible. Bind a direct user reply to the corresponding display token. Call `changed` on any change or lost context. A token is local to that display and cannot be restored. The host verifies identity, interprets the user's words, renders chat and enforces permissions. The helper never grants access or executes work.
+
+阶段工作台默认关。可以说「先看我的原计划、已经交付的材料和审阅记录，保留原工作台。希望能直接看到阶段和下一步。」先明确权限和选项，待用户同意最新版后才接入。没选就不显示。首次启动表始终只在对话里，后续工作台只读取获准使用的项目进度记录。
+
+只在后续工作要依赖不确定前提时，按需推荐[最小验证](approvals.md#one-small-check)，默认关。选择此项只允许提出验证建议。每次实际验证仍要核对批准的问题、版本、代价与停点。普通讨论和纸面推演照常进行。Offer `validation` only for uncertain dependencies. Enabling proposals grants no permission to execute a check. Staff trials use the separate `trial` option.
 
 ### After approval
 
@@ -110,6 +114,12 @@ Leave other fields unknown. A task acceptance cannot authorize publication. Avoi
 For work with a material commitment, verify [the user's current decision](approvals.md) at the source. A decision made with the responsible lead remains valid inside its original bounds. Keep ordinary follow-ups short.
 
 > 这次只批目录第 2 版的一行小样，最多十分钟，编辑看完就停。盘点照常做。正式稿等我单独确认。接班时告诉我哪一步之前已经批过。
+
+### Continue the same work
+
+Keep the same author and conversation for a continuation when possible. Send just the change, the versioned source they can open, what must still hold, the reviewer and stop. Group routine results in the existing handoff. Raise a dependency failure, conflicting authority or likely overrun as soon as it affects a decision. Avoid relaying each reply through the coordinator. Confirm what was actually received when a change matters.
+
+> 继续核对候车简报。原件在交付入口的第二稿。新增最长等候时间，保留中位数和单位。请原核验员看同一份输出，交回这一段就停。若原件打不开或样本口径变了，先报缺口。
 
 ### Useful follow-ups
 

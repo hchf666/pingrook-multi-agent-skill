@@ -3,8 +3,9 @@
 import time
 from datetime import datetime, timezone
 
-from contract import chain, fits_batch, require, root
-from scope import accepted_versions, blocked, latest
+from contract import chain, fits_batch, require, revision_limit, root
+from review import last_change
+from scope import current_blocks, input_view, latest, pending_check
 
 
 def initial(config, plugin_digest):
@@ -69,7 +70,7 @@ class Engine:
         self.top = root(self.c)
         self.interrupted = False
         self.decisions = latest(state["events"])
-        self.waiting = blocked(self.c, self.decisions, accepted_versions(self.jobs))
+        self.waiting = current_blocks(state)
         self.receipts = {e["id"]: e for e in self.s["events"] if "id" in e}
         self.directory = {
             k: {
@@ -128,17 +129,47 @@ class Engine:
             return ctx
         if "plan" in task:
             ctx["plan_terms"] = self.c["plans"][task["plan"]]
+        dependencies = {dep: self.jobs[dep]["draft"] for dep in task.get("needs", [])}
+        if dependencies:
+            # Only the fixture's assigned author or current reviewer sees these inputs.
+            # Peer answers returned above. The offline runner has no blind-review mode.
+            actor = j["reviewer"] if j["phase"] == "review" else task["owner"]
+            right = "review" if j["phase"] == "review" else "work"
+            view = input_view(self.s, key, actor, dependencies,
+                              authorized=right in self.team[actor]["allow"],
+                              frozen=self.interrupted, blind=False)
+            if self.interrupted:
+                return None
+            require(view["status"] == "matched", "hold: recheck task inputs")
+            ctx["input_evidence"] = view["inputs"]
+        changed = last_change(j["history"])
+        if changed and "expect" in changed:
+            ctx["expect"] = changed["expect"]
         if j["phase"] == "review":
             ctx["submitted_by"] = j["sender"]
+        # Keep prior evidence accessible to adapters, but never append an old answer
+        # automatically to a replacement brief. Derive the boundary on legacy resumes too.
+        ctx["discussion_start"] = 0
+        if j["attempt"] > 1 and j["discussion"]:
+            recent = 0
+            for event in reversed(self.s["events"]):
+                if event.get("task") != key:
+                    continue
+                if event["kind"] == "revise" and "change" in event["body"]:
+                    ctx["discussion_start"] = len(j["discussion"]) - recent
+                    break
+                if event["kind"] in ("answer", "fyi"):
+                    recent += 1
         ctx.update(
-            task=task,
+            # The recorded assignment stays immutable. Every live prompt sees the same brief.
+            task=dict(task, goal=j["brief"]),
             brief=j["brief"],
             feedback=j["feedback"],
             missing=j["missing"],
             draft=j["draft"],
             discussion=j["discussion"],
             history=j["history"],
-            dependencies={dep: self.jobs[dep]["draft"] for dep in task.get("needs", [])},
+            dependencies=dependencies,
         )
         return ctx
 
@@ -206,12 +237,12 @@ class Engine:
             if action == "accept":
                 if reviewer == task.get("accept_at", self.top):
                     j["phase"] = "done"
-                    self.waiting = blocked(self.c, self.decisions, accepted_versions(self.jobs))
+                    self.waiting = current_blocks(self.s)
                 else:
                     j.update(phase="submit", sender=reviewer, reference=event["id"])
             elif action == "hold":
                 j.update(phase="held", feedback=verdict["reason"])
-            elif j["attempt"] > self.c["limits"]["revisions"]:
+            elif j["attempt"] > revision_limit(self.c, task):
                 j.update(phase="exhausted", feedback=verdict["reason"])
             else:
                 j.update(
@@ -236,9 +267,9 @@ class Engine:
                 continue
             if j["phase"] == "exhausted":
                 return f"revision cap at {key}"
-            if j["phase"] == "held" or (
-                self.tasks[key].get("hold") and key not in self.s["cleared"]
-            ):
+            if j["phase"] == "held":
+                return f"review held for {key}"
+            if self.tasks[key].get("hold") and key not in self.s["cleared"]:
                 return f"approval needed for {key}"
         required_open = any(
             j["phase"] != "done" and not self.tasks[k].get("optional") and k not in self.waiting
@@ -281,7 +312,10 @@ class Engine:
                 continue
             if self.s["spent"] + len(batch) >= self.s["budget"]:
                 continue
-            batch[who] = {"op": phase, "context": self.context(key)}
+            context = self.context(key)
+            if self.interrupted:
+                return "operator pause"
+            batch[who] = {"op": phase, "context": context}
             owners[who] = key
         if self.interrupted:
             return "operator pause"
@@ -308,6 +342,9 @@ class Engine:
             if self.interrupted or (pause_after is not None and count >= pause_after):
                 return self.pause("operator pause")
             if all(j["phase"] == "done" for j in self.jobs.values()):
+                check = pending_check(self.c, self.decisions)
+                if check:
+                    return self.pause(f"check result pending for {check}")
                 s.update(status="done", reason="")
                 record(s, "done")
                 self.save()

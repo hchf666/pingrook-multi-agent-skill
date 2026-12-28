@@ -22,6 +22,29 @@ A trusted Python file is loaded in each actor process only when named on the com
 
 The command receives `{"op": "...", "context": {...}}`. Common fields are `me`, `profile`, `project`, `directory`, `task_id`, `attempt`. Replies add only `sender` and `incoming`. Other operations add `task`, `brief`, `feedback`, `missing`, `draft`, `discussion`, `history`, and `dependencies`. Reviews include `submitted_by`. The directory contains roles, permissions, skills and topic names. Only the current profile contains its own answers. Each revision retains its task ID and increments the attempt. A change updates the brief inside the original agreement. Missing mandatory text blocks acceptance even if a plugin votes yes.
 
+On an authorized `revise` with `change`, send the full replacement goal for the next attempt. The worker's `task.goal` and `brief`, the board and the current report heading all use it. The original assignment stays in the trace. The runner checks that the active brief follows the delivered decisions. Use older drafts and discussions as evidence only. An adapter sending a follow-up should forward only the relevant change and a permitted source reference. Fixed checks, inputs, permissions and dependencies remain in force. If those must change, stop the branch and obtain a revised agreement before preparing a separate run. Never edit an existing checkpoint.
+
+After a replacement, `discussion_start` indexes the first current item of `discussion` (default zero for older hosts). Built-in text assembly appends only replies from that point onward. An ordinary revision without a replacement keeps applicable answers. Custom adapters can deliberately retain a still-valid observation from earlier discussion, as the queue example does with its median. Do not forward an entire history as current instructions.
+
+For a dependent task, inspect [`input_evidence`](../skills/pingrook-multi-agent/references/runtime.md#current-inputs) alongside `dependencies` at the point of use. `rev` is the accepted draft number and `receipt` is the matching local event sequence. Use `scope` and any reported limitations to check applicability. Keep these records out of unrelated replies and anonymous first reads. The simulated worker context is visible to the trusted operator.
+
+## A changed review
+
+For example, return the following from `review(ctx)` within the existing task scope.
+
+```json
+{
+  "decision": "revise",
+  "reason": "The small sign has room for one departure.",
+  "change": "Show only the last ferry from berth B.",
+  "expect": {"include": ["18:40"], "exclude": ["11:20"]}
+}
+```
+
+`expect` is optional and requires `change`. Use at least one nonempty list of distinct, nonblank, case-sensitive strings. Subsequent author and reviewer contexts expose the current `expect`. Ordinary returns keep it. The next replacement supersedes it. Fixed `task.require` still applies. Never forward the history to an anonymous reader.
+
+Before returning `accept`, check the actual content against its source. The [reader example](../extensions/reader.py) recalculates both statistics even when the label is present. A new check that fails the draft or admits both different versions triggers a review hold. An unchanged result needs an explicit basis, e.g. `{"decision":"accept","reason":"Order confirmed","reuse":"Both rows match the approved two-row schedule A"}` when **both** rows are requested. Reuse is tied to that submission and can travel up its existing review chain. It cannot override a failed check. The plugin is trusted to supply real evidence. See [holds and recovery](../skills/pingrook-multi-agent/references/runtime.md#changed-briefs).
+
 ## Using a real agent
 
 1. Verify the tool or model in the actual participant's environment. Probe with synthetic data. Establish per-role tool restrictions, consent and cost ceilings. Keep credentials outside all inputs, reports and replies.

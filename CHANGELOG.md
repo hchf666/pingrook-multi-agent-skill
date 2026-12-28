@@ -4,6 +4,24 @@ Keep day-to-day changes under Unreleased. Choose one version for the combined ch
 
 ## Unreleased
 
+## 0.5.0
+
+### Visual project dashboard
+
+- A reviewer now holds a replay after a changed brief. Optional `expect` checks compare both submissions. An explicit `reuse` reference can explain an unchanged result within scope. The trace, brief and board expose the decision without adding a new approval.
+- Added `review-demo` in English and Chinese for changed briefs, advance clues and a reversible whole-output check. The sample command adapter verifies the actual readings. Moved host requirements into the skill body for frontmatter compatibility.
+
+- Clarified which decisions belong to contributors, specialists and integrators. Dependent workers and reviewers now receive scoped input evidence. A changed check result holds affected work across resume, even under the same verdict.
+
+- Applied a revised goal consistently to worker prompts, the board and report headings. Kept prior assignments in history and checked the active brief against delivered revisions.
+- Added optional `brief RUN --cost TASK` for dependency costs and rework, plus a fixed-width export exercise and guidance on changed conditions, handoffs and staffing.
+
+- Separated internal acceptance, reading, direction and explicit approval on the board. Added optional one-attempt checks with a question, cost, stop and evidence before downstream use.
+
+- Added a check for missed actions and incomplete instructions before changing a collaboration rule.
+
+- Added an optional local stage board for project records and existing offline runs. Review steps and evidence, revisit earlier ideas and preview prompts for manual handoff. Added a branded Windows shortcut option.
+
 ## 0.4.0
 
 ### Build your team in chat

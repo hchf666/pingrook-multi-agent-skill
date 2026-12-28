@@ -42,6 +42,13 @@ def preview(ctx):
         ):
             raise ValueError("wrong version or contributor")
         result[field] = patch["value"]
+    if "columns" in spec:
+        width = spec["columns"]
+        if type(width) is not int or width < 1:
+            raise ValueError("expected a positive plain-text width")
+        # The fictional export uses one fixed-width ASCII line.
+        separator = "/" if spec.get("compact") is True else " / "
+        result["line"] = (result["visits"] + separator + result["caption"])[:width]
     return json.dumps(result)
 
 
@@ -144,6 +151,11 @@ def review(ctx):
     if skill == "assemble":
         if ctx["draft"] != assemble(ctx) or ctx["draft"] != preview(ctx):
             return verdict(False, "The same preview needs both checks.")
+        if "columns" in task["input"]:
+            # Inspect the exported fields without assuming which spacing the author chose.
+            visible = [field.strip() for field in draft.get("line", "").split("/")]
+            if visible != [draft["visits"], draft["caption"]]:
+                return verdict(False, "Both fields passed but the exported line clips a label.")
         return verdict(True, "Exact preview checked for counts and labels.")
     if draft != patch(ctx):
         return verdict(False, "Correction does not match the author's reply.")

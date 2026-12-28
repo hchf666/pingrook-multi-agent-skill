@@ -13,6 +13,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Release(unittest.TestCase):
+    def test_skill_metadata_is_portable(self):
+        entry = ROOT / "skills" / "pingrook-multi-agent" / "SKILL.md"
+        marker, header, _ = entry.read_text(encoding="utf-8").split("---", 2)
+        self.assertEqual(marker, "")
+        keys = {line.split(":", 1)[0] for line in header.splitlines() if line and not line[0].isspace()}
+        self.assertTrue({"name", "description"} <= keys)
+        self.assertFalse(keys - {"name", "description", "license", "metadata", "allowed-tools"})
+
     def test_feedback_guide_is_shipped_and_ordered(self):
         base = ROOT / "skills" / "pingrook-multi-agent"
         skill = (base / "SKILL.md").read_text(encoding="utf-8")
@@ -74,7 +82,16 @@ class Release(unittest.TestCase):
                             "references/operations.md",
                             "scripts/handover.py",
                             "scripts/launch.py",
+                            "scripts/board.py",
+                            "scripts/board_server.py",
+                            "examples/board.json",
+                            "references/board.md",
+                            "board/index.html",
+                            "board/board.css",
+                            "board/board.js",
+                            "board/pingrook.ico",
                             "scripts/quality.py",
+                            "scripts/review.py",
                             "examples/card.py",
                             "examples/card.json",
                             "examples/card-approved.json",

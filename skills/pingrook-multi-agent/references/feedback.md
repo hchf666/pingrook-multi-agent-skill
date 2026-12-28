@@ -47,12 +47,46 @@ python pingrook.py verify runs/relay
 
 试着把配置副本里作者的 `acceptable_layouts` 改成 `table`，换个新输出目录跑第一行并去掉 `--pause-after 3`。此时消息送到了，作者也答了，但错误地只接受表格。主管会指出偏差，流程停在记录经验之前。另一个反例是只保留 `notice.input` 里第一条缺地点的候选稿。前面的记录通过，实际稿件仍会被拦下。这里用固定格式和独立本地进程模拟决策，结果只覆盖本次演练，程序不会写入宿主记忆。
 
-## Two limits on review evidence
+## One current instruction
 
-- For a first-use test, check prior exposure before revealing the intended answer. A reader already told where to book can still check the instructions independently. Label that result as informed. Acting the part of a newcomer supplies no evidence of a real newcomer's experience.
-- On a changed request, compare the previous submission to the assignment actually delivered. Record original errors separately from additions. If the author delivered the requested totals and the user later asks for a regional breakdown, retain correct totals and recheck the new breakdown and its consumers. If the original assignment is unknown, leave the earlier verdict open. Current approval still controls the next step.
+Use the existing task entry. When an authorized decision changes, replace the affected instruction there and preserve its purpose, decision source, applicable revision and evidence. Keep the old assignment and verdict in history. A new preference, a suggested example and an approval have different effects. Never turn a rejected idea into a standing ban.
 
-初次体验要先核实是否看过答案。已知情者仍可独立复核，不能把模拟初见写成真实体验。改题后，先按作者实际收到的要求判断原交件，再按新要求补查受影响部分。原题有错照实记，原题不明就保留待核。
+Before the next handoff, read the current requirement together with its prerequisites, limits and acceptance check. Check the next prompt, actual work surface and review criteria for a surviving fragment of the superseded rule. Correct only the affected references within authority. If an immutable check conflicts, stop that dependency and resolve the mismatch. A new brief cannot waive hard checks.
+
+For instance, a class timetable must let a commuter find the final train. A sample grid was retired when readers started using small screens. Preserve the departure time, route and source. Remove “same grid” from the editor's checklist and inspect the next export for the actual train time. Keep the cramped version only as a counterexample for that display size.
+
+**续单**　在原入口改当前指令，保留目的、决定出处、版本和有效证据。前置、要求、验收合起来读，再从实际发出的提示和交件处反查。参考版式已撤，就检查评语里是否还在用它退稿。旧件保留在历史，失败只说明当时条件下哪里出了问题。不能擅改硬性限制。
+
+### Carry a lesson forward
+
+When asked to sync an improvement, use one line in the existing handoff or change note. Give the bounded problem, the rule already in force, the disposition (adopted, already covered, inapplicable or unverified) and the test or counterexample. Test a neutral case and a case where the rule should stay off. Update the relevant entry and linked checks only. A source project's people, settings, evidence and permissions stay there. No recurring job or separate register.
+
+后续同步只需说明「什么条件下出错、现有规则是否覆盖、采用或不适用的理由、如何复验」。缺证标待证，已有就指向原条款。用虚构例子试一次，并保留一个无需启用的反例。无需新表或定时任务。
+
+## Coordination failures
+
+Compare the instructions in force at the time, the actual assignment, the recipient's matching record and the result. If evidence is missing, leave the cause open. With the original goal and inputs fixed, would following those instructions have prevented the failure?
+
+- **Missed step.** The author received a requirement to include the desk location but omitted it. Restore the location and recheck the notice under the same rule. If the omission happened in transit, repair that handoff instead.
+- **Rule gap.** A notice for readers across time zones must identify one deadline. The notice check requires the time and desk only. A draft with both can still be ambiguous. Within authority, amend just that check to require the agreed time zone for this case and rerun the same example.
+
+If both occurred, correct the omission and test the gap independently. Preserve any earlier verdict under the original rules. A later change in the user's goal belongs to the new assignment.
+
+协作出错时，对照当时生效的原文、实际派单、本人实收记录和交件。证据不足先待核。要求已送达却漏写地点，就补地点并按原标准复核，保留清楚的规则。跨时区通知即使写齐规定的时间和地点仍无法确定唯一截止时刻，才在授权内补相应验收条件。两种原因并存时分别处理。
+
+## Review evidence
+
+Use only the check the decision needs. Try `python pingrook.py review-demo` from source or `python pingrook-multi-agent review-demo --zh` beside the extracted skill. These are fictional examples. No message, file change or live reader is involved.
+
+1. **Replay the old answer.** Judge it against the assignment the author received. Leave that verdict open if the assignment is unknown. Then the recipient tries the unchanged answer against the new test. The old ferry sign `B 11:20 18:40` passes a check for berth B even after the goal becomes “last departure only”. Check for the last time and the absence of the earlier time. If the original genuinely meets the new goal, cite why in the existing review. Otherwise fix the affected check and its consumers. A changed character proves nothing about meaning.
+2. **Check what the reader actually saw.** Before a first-use trial, screen the invitation, file name, preview and prior context as well as the sample. “Check the missing minutes” gives away the answer. Ask “What would you do next, and why?” Record the unaided response before discussion. Prior exposure makes a separate reader informed, unknown exposure stays unverified. An author can self-check. Neither role-play nor opening a blank chat establishes first use. [The helper](../scripts/review.py) classifies reported conditions only. A real observation still needs a real first encounter.
+3. **Compare at delivery.** Keep an untouched version and a way back. With the same input, output channel and eight columns, `B 18:40` fits but `Bay B 18:40` becomes `Bay B 18`. A more explicit label costs the rider the minutes. Inspect the actual combined result with the consumer. If worse, keep the original or restore it within authority, then repeat the same check. Hold if restoration needs permission or the baseline is no longer valid. A program can check clipping. It cannot decide what readers prefer.
+
+**三种情况各用一招，沿用原验收。**
+
+- 改题先按实收旧题评价原件，再由接手人拿新条件反查旧件。若只查泊位，两班船也能通过“只留末班”的验收。核对该留的时间和该去掉的班次。确实能沿用时，在同一次复核里写明依据。只重查受影响的部分。
+- 初见前看实际邀请、标题、文件名、预览和已有上下文。把“检查分钟有没有被截掉”换成“你下一步会怎么做，依据是什么”。先收原始反应再讨论。看过提示仍可独立做知情复核，接触情况不明就待核。
+- 保留未改原件，在同一块八列屏上看最终显示。泊位全称更明确，却挤掉了分钟。保留能用的旧版，已替换则在权限内撤回本次变化并同条件复查。旧版也已失效或无权还原时先停。程序只验截断，偏好另看真实读者。
 
 ## Review sequence
 
@@ -70,7 +104,7 @@ For “these feel the same”, use [a paired comparison](approvals.md#compare-tw
 
 **Reaction** — “I like the short sentences, but it feels confusing.” Preserve sentence length. The cause is unknown.
 
-**Blind prompt** — “Read the original once as a first-time attendee. What would you do next? Point to the words that led you there. What would disprove your interpretation?”
+**Opening prompt** — “Read this once. What would you do next? Point to the words that led you there.” Ask about alternatives after capturing the initial response.
 
 A first-time visitor might look for a booking deadline. A coordinator might worry that the opening time and workshop time will be confused. These are possible findings, never evidence that anyone was consulted. After independent replies, the author can ask whether each interpretation predicts a booking error or an arrival error.
 

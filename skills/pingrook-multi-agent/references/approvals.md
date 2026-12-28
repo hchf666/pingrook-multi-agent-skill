@@ -10,6 +10,24 @@ Use this check for a consequential choice, a costly commitment or a change likel
 
 For example, two catalog layouts both say “available”. Remove the titles. One offers a single total. The other lets the reader see which item is free before making a trip. If both contain only the same number, changing the titles will not resolve the choice.
 
+## One small check
+
+Keep a preference, a prediction and an observation separate. If the next decision is reversible and nobody relies on the prediction, keep discussing it. When a dependency matters, ask about the cheapest check that could change the next action. Specify the input version, one question, the method, a cost ceiling, who will review the result and when to stop. Wait for the user's explicit approval of those terms. Record actual findings, source and remaining uncertainty on the original task. A negative or inconclusive result can close the check. Hold any work that needs the unsupported assumption. A positive observation still needs separate authority for the next commitment.
+
+**按需做一次小验证**　用户偏好在一行里并排看到两个数。纸面推演认为放得下。只讨论版面时可以继续比较，别安排试做。准备按这个假设排整份简报时，再提出「用第 2 稿的一行匿名记录，检查两个数会不会换行。一人五分钟，编辑核对，交一行观察就停。是否批准这一次？」用户只说喜欢这个方向就继续等。明确批准后，原任务记下实测条件、观察、出处和未证项。例如，桌面宽度放得下，手机宽度仍未测。保留原偏好和推演。不能据此直接排整份简报。已有相同条件的可靠证据，先复用。
+
+**Optional offline rehearsal.** The catalog example remains unchanged. To exercise this behavior in a private fixture, give a single `sample` plan a nonempty `question` and copy it into the decision's exact `terms`. Keep its one task and the consumer's production plan separate. Supply `kind` with `read`, `direction`, `internal` or `approved`. Only the last can match a user grant. Legacy snapshots omitting `kind` keep their previous explicit-user meaning for ordinary plans only. A check has one attempt. A returned attempt cannot automatically retry.
+
+After the check is internally accepted the runner pauses before dependent work. Inspect the output. On resume, include `result` on the original check entry, tied to the assigned approval reference, task and accepted attempt. For example, if the approved question was “Does the row show the count beside the item?” this fictional observation records a narrow finding.
+
+```json
+{"task":"proof","rev":1,"approval":"fictional-proof-2","ref":"proof row 1",
+ "observed":"Camera and 2 available appear together.","unknown":"Reader comprehension.",
+ "verdict":"supported"}
+```
+
+A result cannot be prefilled. Supply the full current snapshot when resuming. Only `supported` plus the consumer's own matching decision permits dependence. Use `failed` or `unclear` when appropriate. Do not fill in a positive verdict to advance the workflow. The runner checks declared evidence and cannot verify the truth of the observation or user identity. A standalone check can close with any recorded outcome. For a runnable test from the source tree, use `python -m unittest discover -s tests -p test_system.py -k check_`.
+
 ## Compare two versions
 
 When alternatives seem interchangeable, hide names and compare three things separately. If a direct test is feasible and authorized, preserve the starting state and give each version a fresh copy. Keep the input, task and success check fixed. Never start the second version from the first one's output. If the starting conditions differ, disclose that gap and limit the conclusion.
@@ -38,6 +56,7 @@ Record project, item, proposal version, stage, precise scope, effort ceiling, st
 
 | Evidence | Permitted next step |
 | --- | --- |
+| Read, internally accepted, or the user chose a direction | Keep the evidence and revision. Ask only for the missing commitment before acting. |
 | Only notified, unclear, superseded or withdrawn | Hold the affected branch and its consumers. Keep already authorized independent work moving. |
 | User approves a sample | Make and review only that sample. Stop there. No rollout or automatic integration. |
 | User approves production in the responsible lead's own conversation | Verify the original decision. Proceed within those terms. Record it for the owner without another approval round. |
